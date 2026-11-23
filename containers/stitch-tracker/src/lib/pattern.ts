@@ -28,6 +28,40 @@ export interface Position {
   /** This is the last row of the step and the next step is a different color. */
   colorChangeAfterThisRow: boolean;
   next: Step | null;
+  /** Completed-row counter to headline: the group the last finished row belongs to. */
+  progress: Progress;
+}
+
+export interface Progress {
+  /** Step of the last completed row (the first step when nothing is done); -1 without a pattern. */
+  stepIndex: number;
+  step: Step | null;
+  /** Completed rows, out of `of`, in the step - or overall when `overall` is set. */
+  done: number;
+  of: number;
+  /** Row-by-row patterns count overall, since "1 of 1" per step says nothing. */
+  overall: boolean;
+}
+
+/**
+ * How far along the knitting is, counting finished rows only. On a step
+ * boundary it stays on the step just finished (8/8) rather than showing 0 of
+ * the next one.
+ */
+export function progress(p: Pick<Project, 'steps' | 'rows_done'>): Progress {
+  const total = totalRows(p);
+  const done = Math.max(0, p.rows_done);
+  if (total === 0) return { stepIndex: -1, step: null, done, of: 0, overall: true };
+  const capped = Math.min(done, total);
+  const starts = stepStarts(p.steps);
+  const last = Math.max(0, capped - 1);
+  let i = p.steps.length - 1;
+  while (i > 0 && starts[i] > last) i--;
+  const step = p.steps[i];
+  const overall = p.steps.filter((s) => s.rows <= 1).length * 2 > p.steps.length;
+  return overall
+    ? { stepIndex: i, step, done: capped, of: total, overall }
+    : { stepIndex: i, step, done: capped - starts[i], of: step.rows, overall };
 }
 
 export function position(p: Pick<Project, 'steps' | 'rows_done'>): Position {
@@ -43,6 +77,7 @@ export function position(p: Pick<Project, 'steps' | 'rows_done'>): Position {
     justChangedColor: false,
     colorChangeAfterThisRow: false,
     next: null,
+    progress: progress(p),
   };
   if (total === 0 || done >= total) return base;
 

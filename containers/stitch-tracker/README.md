@@ -1,8 +1,8 @@
 # Stitch Tracker
 
 A mobile-first knitting tracker. Add a project, paste in the pattern, and tap
-**Row done** as you knit — it tracks where you are, shows the instruction for
-the current row, and tells you when to change colors.
+**Row done** as you knit — it counts the rows you've finished, shows what the
+next row is, and tells you when to change colors.
 
 ## Features
 
@@ -19,8 +19,10 @@ the current row, and tells you when to change colors.
   read (title, "Cast on 60") are listed and can be copied into the name/notes
   in one tap.
 - **Knitting view** — big thumb-sized **Row done** button tinted with the
-  current yarn, undo, "last Purple row — Camel is next" and "switch to Camel"
-  alerts, a stripe bar of the whole pattern, and a step list you can tap to
+  next row's yarn, and undo. The headline number is rows **completed** (4 / 8
+  means four are done); the next row sits below it with its instruction, a
+  "Switch to Camel" alert when it changes color, and a heads-up one row ahead.
+  Plus a stripe bar of the whole pattern, and a step list you can tap to
   jump to. Optional keep-screen-on (needs HTTPS).
 - **Plain row counter** for projects without a pattern.
 - **Offline-first** — every edit and row tap is saved on the device

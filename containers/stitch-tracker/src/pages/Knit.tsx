@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useProject, useWakeLock } from '../hooks/useStore';
 import { updateProject } from '../lib/store.ts';
@@ -27,7 +27,8 @@ export default function Knit() {
 function KnitView({ project: p }: { project: Project }) {
   const pos = position(p);
   const color = colorById(p.colors, pos.step?.color_id ?? null);
-  const nextColor = colorById(p.colors, pos.next?.color_id ?? null);
+  const prog = pos.progress;
+  const doneColor = colorById(p.colors, prog.step?.color_id ?? null);
   const hasPattern = pos.total > 0;
 
   const [keepAwake, setKeepAwake] = useState(() => {
@@ -69,46 +70,34 @@ function KnitView({ project: p }: { project: Project }) {
 
       {/* ---- Now knitting ---- */}
       <section className="card overflow-hidden">
-        {color && <div className="h-2" style={{ background: color.hex }} />}
+        {doneColor && <div className="h-2" style={{ background: doneColor.hex }} />}
         <div className="space-y-4 p-4">
           {pos.finished ? (
             <Finished project={p} onUndo={() => setRows(pos.total - 1)} />
           ) : (
             <>
-              {pos.justChangedColor && color && (
-                <Banner hex={color.hex}>
-                  New color — switch to <b>{color.name}</b>
-                </Banner>
-              )}
-              {pos.colorChangeAfterThisRow && nextColor && (
-                <div className="flex items-center gap-2 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
-                  <Swatch color={nextColor} />
-                  Last {color?.name ?? ''} row — <b>{nextColor.name}</b> is next
-                </div>
-              )}
-
+              {/* Completed rows are the headline; the upcoming row sits below it. */}
               <div className="flex items-end justify-between gap-3">
                 <div>
                   <div className="text-xs font-medium uppercase tracking-wide text-muted">
-                    {hasPattern ? `Step ${pos.stepIndex + 1} of ${p.steps.length}` : 'Row counter'}
+                    {!hasPattern
+                      ? 'Row counter'
+                      : prog.overall
+                        ? 'Whole pattern'
+                        : `Step ${prog.stepIndex + 1} of ${p.steps.length}`}
                   </div>
-                  <div key={bump} className="heading mt-1 animate-[pop_.25s_ease-out] text-5xl tabular-nums">
-                    {hasPattern ? (
-                      <>
-                        Row {pos.rowInStep}
-                        <span className="text-2xl text-muted"> / {pos.step!.rows}</span>
-                      </>
-                    ) : (
-                      <>Row {pos.row}</>
-                    )}
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-2 whitespace-nowrap">
+                    <span key={bump} className="heading inline-block animate-[pop_.25s_ease-out] text-6xl tabular-nums">
+                      {prog.done}
+                      {hasPattern && <span className="text-3xl text-muted"> / {prog.of}</span>}
+                    </span>
+                    <span className="text-lg text-muted">{!hasPattern && prog.done === 1 ? 'row done' : 'rows done'}</span>
                   </div>
                 </div>
-                {color && <ColorPill color={color} className="mb-1" />}
+                {doneColor && <ColorPill color={doneColor} className="mb-1" />}
               </div>
 
-              {pos.step?.text && (
-                <div className="rounded-xl bg-panel2 px-3 py-2.5 text-lg leading-snug">{pos.step.text}</div>
-              )}
+              <NextRow project={p} />
 
               <button
                 onClick={rowDone}
@@ -127,9 +116,8 @@ function KnitView({ project: p }: { project: Project }) {
                   <IconUndo className="h-4 w-4" /> Undo row
                 </button>
                 <span className="tabular-nums text-muted">
-                  {hasPattern
-                    ? `Row ${pos.row} of ${pos.total} · ${Math.round((p.rows_done / pos.total) * 100)}%`
-                    : `${p.rows_done} done`}
+                  {hasPattern &&
+                    `${prog.overall ? '' : `${p.rows_done} of ${pos.total} rows in all · `}${Math.round((p.rows_done / pos.total) * 100)}%`}
                 </span>
               </div>
             </>
@@ -166,11 +154,47 @@ function KnitView({ project: p }: { project: Project }) {
   );
 }
 
-function Banner({ hex, children }: { hex: string; children: ReactNode }) {
+/** The row about to be knitted: loud when it needs a new color, quiet otherwise. */
+function NextRow({ project: p }: { project: Project }) {
+  const pos = position(p);
+  const color = colorById(p.colors, pos.step?.color_id ?? null);
+  const after = colorById(p.colors, pos.next?.color_id ?? null);
+  const row = !pos.step
+    ? `row ${pos.row}`
+    : pos.progress.overall
+      ? `row ${pos.row} of ${pos.total}`
+      : `row ${pos.rowInStep} of ${pos.step.rows}`;
+  const switching = pos.justChangedColor && color;
+
   return (
-    <div className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium" style={{ background: hex, color: contrastText(hex) }}>
-      <span className="text-base">🧶</span>
-      <span>{children}</span>
+    <div className={`overflow-hidden rounded-xl bg-panel2 ${switching ? 'ring-2 ring-cream/70' : ''}`}>
+      {switching && (
+        <div
+          className="flex items-center gap-2 px-3 py-2.5 text-lg font-semibold"
+          style={{ background: color.hex, color: contrastText(color.hex) }}
+        >
+          <span>🧶</span>
+          <span>Switch to {color.name}</span>
+        </div>
+      )}
+      <div className="space-y-1 px-3 py-2.5">
+        <div className="flex items-center gap-2 text-sm text-muted">
+          {color && !switching && <Swatch color={color} />}
+          <span className="tabular-nums">
+            Next: {row}
+            {color && ` · ${color.name}`}
+          </span>
+        </div>
+        {pos.step?.text && <div className="text-lg leading-snug">{pos.step.text}</div>}
+        {pos.colorChangeAfterThisRow && after && (
+          <div className="flex items-center gap-2 text-sm text-warn">
+            <Swatch color={after} />
+            <span>
+              Last {color?.name ?? ''} row, then <b>{after.name}</b>
+            </span>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -245,7 +269,7 @@ function PatternList({ project: p, current, onJump }: { project: Project; curren
                   {s.text && <span className="block truncate text-sm text-muted">{s.text}</span>}
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-muted">
-                  {done ? '✓' : isCur ? `${knitted}/${s.rows}` : `row ${starts[i] + 1}`}
+                  {done ? '✓' : isCur ? (knitted ? `${knitted}/${s.rows} done` : 'next') : `row ${starts[i] + 1}`}
                 </span>
               </button>
             </li>

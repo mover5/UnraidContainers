@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { position } from './pattern.ts';
+import { position, progress } from './pattern.ts';
 import { mergeProjects } from './merge.ts';
 import type { Project } from './types.ts';
 
@@ -47,4 +47,23 @@ test('merge keeps the newest value per field', () => {
     assert.equal(m.notes, 'use 5mm needles');
     assert.equal(m.stamps.rows_done, 50);
   }
+});
+
+test('progress counts completed rows, staying on a finished step at its boundary', () => {
+  const at = (rows_done: number) => {
+    const { stepIndex, done, of } = progress({ steps: [steps[0], { ...steps[1], rows: 10 }], rows_done });
+    return [stepIndex, done, of];
+  };
+  assert.deepEqual(at(0), [0, 0, 2]);
+  assert.deepEqual(at(1), [0, 1, 2]);
+  assert.deepEqual(at(2), [0, 2, 2]); // just finished step 1, not 0/10 of step 2
+  assert.deepEqual(at(3), [1, 1, 10]);
+  assert.deepEqual(at(6), [1, 4, 10]); // knitting the 5th, 4 completed
+  assert.deepEqual(at(99), [1, 10, 10]);
+});
+
+test('row-by-row patterns and plain counters progress overall', () => {
+  const rows = ['a', 'b', 'c'].map((id) => ({ id, rows: 1, color_id: null, text: id }));
+  assert.deepEqual(progress({ steps: rows, rows_done: 2 }), { stepIndex: 1, step: rows[1], done: 2, of: 3, overall: true });
+  assert.equal(progress({ steps: [], rows_done: 7 }).done, 7);
 });

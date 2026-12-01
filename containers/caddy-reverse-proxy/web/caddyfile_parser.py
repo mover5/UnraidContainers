@@ -6,6 +6,7 @@ can re-add it via the UI's extra_directives field.
 """
 
 import re
+import textwrap
 import uuid
 from models import GlobalSettings, Route
 
@@ -81,9 +82,26 @@ def parse_caddyfile(content: str) -> tuple[GlobalSettings, list[Route]]:
             continue
         if not re.match(r"^[A-Za-z0-9*._-]+$", first):
             continue
-        rp = re.search(r"^\s*reverse_proxy\s+(\S+)", body, re.MULTILINE)
+        rp = re.search(r"^\s*reverse_proxy\s+([^\s{]+)[ \t]*(\{)?", body, re.MULTILINE)
         if not rp:
             continue
+
+        # A `reverse_proxy upstream { ... }` block becomes proxy_directives;
+        # cut it out of the body so it doesn't leak into extra_directives.
+        proxy_directives = ""
+        if rp.group(2):
+            open_brace = rp.end(2) - 1
+            depth, j = 1, open_brace + 1
+            while j < len(body) and depth > 0:
+                if body[j] == "{":
+                    depth += 1
+                elif body[j] == "}":
+                    depth -= 1
+                j += 1
+            if depth != 0:
+                continue
+            proxy_directives = textwrap.dedent(body[open_brace + 1 : j - 1]).strip()
+            body = body[: rp.start()] + body[j:]
 
         # collect extra directives (everything except the reverse_proxy line)
         extras: list[str] = []
@@ -103,6 +121,7 @@ def parse_caddyfile(content: str) -> tuple[GlobalSettings, list[Route]]:
                 enabled=True,
                 description="",
                 extra_directives="\n".join(extras),
+                proxy_directives=proxy_directives,
             )
         )
 

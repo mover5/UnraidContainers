@@ -1,3 +1,5 @@
+import textwrap
+
 from models import GlobalSettings, Route
 
 
@@ -30,11 +32,30 @@ def render(g: GlobalSettings, routes: list[Route]) -> str:
         if r.description:
             lines.append(f"# {r.description}")
         lines.append(f"{r.subdomain} {{")
-        lines.append(f"\treverse_proxy {r.upstream}")
+        if r.proxy_directives.strip():
+            lines.append(f"\treverse_proxy {r.upstream} {{")
+            lines.extend(_indent(r.proxy_directives, "\t\t"))
+            lines.append("\t}")
+        else:
+            lines.append(f"\treverse_proxy {r.upstream}")
         if r.extra_directives.strip():
-            for raw in r.extra_directives.strip().splitlines():
-                lines.append(f"\t{raw}")
+            lines.extend(_indent(r.extra_directives, "\t"))
         lines.append("}")
         lines.append("")
 
     return "\n".join(lines)
+
+
+def _indent(text: str, prefix: str) -> list[str]:
+    """Re-indent user-entered directives under `prefix`, keeping their
+    relative nesting (so a pasted `transport http { ... }` stays readable)."""
+    body = textwrap.dedent(text.expandtabs(4)).strip("\n")
+    out = []
+    for line in body.splitlines():
+        if not line.strip():
+            out.append("")
+            continue
+        stripped = line.lstrip(" ")
+        depth = (len(line) - len(stripped)) // 4
+        out.append(f"{prefix}{chr(9) * depth}{stripped}")
+    return out

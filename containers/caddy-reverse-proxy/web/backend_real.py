@@ -293,6 +293,11 @@ class RealBackend:
         upstream = upstream.strip()
         if not upstream:
             return {"ok": False, "message": "empty"}
+        # Caddy accepts an optional scheme (https:// for TLS backends).
+        for scheme in ("https://", "http://"):
+            if upstream.lower().startswith(scheme):
+                upstream = upstream[len(scheme):]
+                break
         if ":" not in upstream:
             return {"ok": False, "message": "missing port"}
         host, _, port = upstream.rpartition(":")

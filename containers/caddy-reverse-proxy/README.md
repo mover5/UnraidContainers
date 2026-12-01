@@ -77,9 +77,29 @@ and what IP to use for upstreams — is in [SETUP-GUIDE.md](./SETUP-GUIDE.md).
 
 If you upgrade from an earlier version (or you set up routes by hand
 before opening the UI), the Routes tab shows a one-time import banner.
-It pulls simple `host { reverse_proxy ip:port }` blocks into the UI;
-anything more complex is left untouched and you can re-add it via the
-form's "extra directives" field.
+It pulls `host { reverse_proxy ip:port }` blocks into the UI, including
+a `reverse_proxy ip:port { ... }` subdirective block (imported into
+"proxy directives"). Anything more complex is left untouched and you
+can re-add it via the form's "extra directives" field.
+
+### HTTPS-only backends (self-signed)
+
+Some apps (Omada Controller, OPNsense, Unraid's own UI) only serve their
+UI over HTTPS with a self-signed certificate. Set the route's upstream
+to `https://host:port` and put this in **Proxy directives** (rendered
+*inside* the `reverse_proxy` block; **Extra directives** go in the site
+block):
+
+```
+transport http {
+    tls_insecure_skip_verify
+}
+```
+
+Browsers still get Caddy's real Let's Encrypt certificate; only the
+Caddy → backend hop trusts the self-signed one. If the backend's
+redirects include its own port, strip it with
+`header_down Location ":<port>/" "/"`.
 
 Dismissing the banner keeps the UI in **manual mode** — it shows config
 read-only and never overwrites the Caddyfile.

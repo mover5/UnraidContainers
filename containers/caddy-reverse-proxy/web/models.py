@@ -10,6 +10,9 @@ class Route:
     enabled: bool = True
     description: str = ""
     extra_directives: str = ""
+    # Rendered inside the `reverse_proxy <upstream> { ... }` block
+    # (transport, header_up/header_down, lb_policy, ...).
+    proxy_directives: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)

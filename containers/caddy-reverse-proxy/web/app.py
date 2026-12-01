@@ -172,6 +172,7 @@ def _route_from_form(form, route_id: str) -> Route:
         enabled=form.get("enabled") == "on",
         description=form.get("description", "").strip(),
         extra_directives=form.get("extra_directives", "").strip(),
+        proxy_directives=form.get("proxy_directives", "").strip(),
     )
 
 

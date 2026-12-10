@@ -82,3 +82,12 @@ test('stitches, gauge and length are optional positive numbers', async () => {
     assert.equal(b.stitches, null);
   });
 });
+
+test('Start session markers are the only zero-row log entries', async () => {
+  await withServer(async (base) => {
+    const saved = await (
+      await put(base, { id: 'p6', log: [{ t: 1, d: 0, by: 'phone', start: true }, { t: 2, d: 0, by: 'phone' }, { t: 3, d: 1, by: 'phone', start: true }] })
+    ).json();
+    assert.deepEqual(saved.log, [{ t: 1, d: 0, by: 'phone', start: true }]);
+  });
+});

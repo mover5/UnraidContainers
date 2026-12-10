@@ -128,7 +128,7 @@ export function progressStats(p: Project, now: number): ProgressStats {
   const days = Math.max(1, daysBetween(p.created_at, now) + 1);
   const roughPerDay = p.rows_done / days;
   const left = target ? Math.max(0, target - p.rows_done) : null;
-  const taps = p.log.filter((e) => !e.set && e.d > 0);
+  const taps = p.log.filter((e) => isTap(e) && e.d > 0);
   const lastTap = taps.length ? taps[taps.length - 1].t : null;
   return {
     done,
@@ -152,7 +152,7 @@ export interface Session {
   start: number;
   end: number;
   rows: number; // net rows (taps minus undos)
-  minutes: number; // span plus one typical row, since the first row was knitted before its tap
+  minutes: number; // from the Start session tap, or span plus one typical row (the first row is knitted before its tap)
 }
 
 export interface LogStats {
@@ -202,27 +202,86 @@ export function sessionGap(taps: LogEntry[]): number {
   return Math.max(30 * MIN, 3 * (median(gaps) ?? 0));
 }
 
-/** Split taps (sorted, no `set` entries) into sessions; returns each tap's session index too. */
-function splitSessions(taps: LogEntry[]) {
+/** Row done / Undo taps: not jumps or typed counts, not session-start markers. */
+export const isTap = (e: LogEntry) => !e.set && !e.start;
+
+interface Group {
+  /** Time of the Start session tap that opened this session, if any. */
+  mark: number | null;
+  taps: LogEntry[];
+}
+
+/**
+ * Split the log into sessions. A tap more than `sessionGap` after the previous
+ * one starts a new session; so does a Start session marker, as long as the
+ * next tap follows it within that gap (an older marker is ignored). With a
+ * marker, the session's first row is timed from the marker; without one it
+ * gets a typical row's time. Returns the taps in order with each one's
+ * session and time spent on it.
+ */
+function splitSessions(log: LogEntry[]) {
+  const entries = log.filter((e) => !e.set).sort((a, b) => a.t - b.t);
+  const taps = entries.filter(isTap);
   const gap = sessionGap(taps);
-  const groups: LogEntry[][] = [];
+  const groups: Group[] = [];
   const sessionOf: number[] = [];
-  for (const e of taps) {
+  let mark: number | null = null;
+  for (const e of entries) {
+    if (e.start) {
+      mark = e.t;
+      continue;
+    }
     const cur = groups[groups.length - 1];
-    if (cur && e.t - cur[cur.length - 1].t <= gap) cur.push(e);
-    else groups.push([e]);
+    if (mark !== null && e.t - mark <= gap) groups.push({ mark, taps: [e] });
+    else if (cur && e.t - cur.taps[cur.taps.length - 1].t <= gap) cur.taps.push(e);
+    else groups.push({ mark: null, taps: [e] });
     sessionOf.push(groups.length - 1);
+    mark = null;
   }
-  // Time per row: gaps between consecutive forward taps inside a session.
+  // Time per row: gaps between consecutive forward taps in a session, plus
+  // the first row after a Start session tap.
   const intervals: number[] = [];
   for (const g of groups) {
-    for (let i = 1; i < g.length; i++) if (g[i].d > 0 && g[i - 1].d > 0) intervals.push(g[i].t - g[i - 1].t);
+    if (g.mark !== null && g.taps[0].d > 0) intervals.push(g.taps[0].t - g.mark);
+    for (let i = 1; i < g.taps.length; i++) {
+      if (g.taps[i].d > 0 && g.taps[i - 1].d > 0) intervals.push(g.taps[i].t - g.taps[i - 1].t);
+    }
   }
-  return { groups, sessionOf, perRow: median(intervals) };
+  const perRow = median(intervals);
+  const spent = taps.map((e, k) => {
+    const g = groups[sessionOf[k]];
+    if (k > 0 && sessionOf[k - 1] === sessionOf[k]) return e.t - taps[k - 1].t;
+    return g.mark !== null ? e.t - g.mark : (perRow ?? 0);
+  });
+  return { taps, groups, sessionOf, spent, perRow, gap, pendingMark: mark };
+}
+
+/** Session minutes: from the Start session tap if there was one, else span plus one typical row. */
+const groupMinutes = (g: Group, perRow: number | null) =>
+  (g.taps[g.taps.length - 1].t - (g.mark ?? g.taps[0].t - (perRow ?? 0))) / MIN;
+
+export interface CurrentSession {
+  start: number;
+  rows: number;
+  /** Started with the Start session button (vs. inferred from taps). */
+  marked: boolean;
+}
+
+/** The session in progress at `now`, if any: a fresh Start session tap, or recent taps. */
+export function currentSession(log: LogEntry[], now: number): CurrentSession | null {
+  const { groups, perRow, gap, pendingMark } = splitSessions(log);
+  if (pendingMark !== null && now - pendingMark <= gap) return { start: pendingMark, rows: 0, marked: true };
+  const g = groups[groups.length - 1];
+  if (!g || now - g.taps[g.taps.length - 1].t > gap) return null;
+  return {
+    start: g.mark ?? g.taps[0].t - (perRow ?? 0),
+    rows: g.taps.reduce((n, e) => n + e.d, 0),
+    marked: g.mark !== null,
+  };
 }
 
 export function logStats(log: LogEntry[], now: number): LogStats {
-  const taps = log.filter((e) => !e.set).sort((a, b) => a.t - b.t);
+  const { taps, groups, perRow } = splitSessions(log);
   const daily = new Map<string, number>();
   const weekday = [0, 0, 0, 0, 0, 0, 0];
   const parts = [0, 0, 0, 0];
@@ -235,14 +294,14 @@ export function logStats(log: LogEntry[], now: number): LogStats {
     tracked += e.d;
   }
 
-  const { groups, perRow } = splitSessions(taps);
-  const sessions: Session[] = groups.map((g) => {
-    const rows = g.reduce((n, e) => n + e.d, 0);
-    const span = g[g.length - 1].t - g[0].t;
-    return { start: g[0].t, end: g[g.length - 1].t, rows, minutes: (span + (perRow ?? 0)) / MIN };
-  });
+  const sessions: Session[] = groups.map((g) => ({
+    start: g.mark ?? g.taps[0].t,
+    end: g.taps[g.taps.length - 1].t,
+    rows: g.taps.reduce((n, e) => n + e.d, 0),
+    minutes: groupMinutes(g, perRow),
+  }));
   const timed = sessions.filter((s) => s.rows > 0);
-  const knitMinutes = perRow ? timed.reduce((n, s) => n + s.minutes, 0) : 0;
+  const knitMinutes = timed.reduce((n, s) => n + s.minutes, 0);
   const timedRows = timed.reduce((n, s) => n + s.rows, 0);
 
   // Days with knitting, for averages, best day and streaks.
@@ -351,13 +410,13 @@ export function stepTimes(p: Pick<Project, 'steps' | 'rows_done' | 'log'>): Step
     return i;
   };
   const log = [...p.log].sort((a, b) => a.t - b.t);
-  const taps = log.filter((e) => !e.set);
-  const { sessionOf, perRow } = splitSessions(taps);
+  const { sessionOf, spent } = splitSessions(log);
   const seen = out.map(() => new Set<number>());
 
   let pos = Math.max(0, untrackedRows(p));
-  let k = -1; // index into taps
+  let k = -1; // index into the taps
   for (const e of log) {
+    if (e.start) continue;
     if (e.set) {
       pos = Math.max(0, pos + e.d);
       continue;
@@ -366,9 +425,8 @@ export function stepTimes(p: Pick<Project, 'steps' | 'rows_done' | 'log'>): Step
     if (e.d > 0) {
       const i = stepOfRow(pos); // the row this tap completed
       const s = out[i];
-      const prevTap = k > 0 && sessionOf[k - 1] === sessionOf[k] ? taps[k - 1].t : null;
       s.rows += e.d;
-      s.minutes += (prevTap !== null ? e.t - prevTap : (perRow ?? 0)) / MIN;
+      s.minutes += spent[k] / MIN;
       seen[i].add(sessionOf[k]);
       s.first ??= e.t;
       s.last = e.t;

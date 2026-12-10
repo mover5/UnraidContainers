@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  currentSession,
   dayKey,
   fmtLength,
   fmtMinutes,
@@ -159,4 +160,42 @@ test('logs from two devices merge as a union', () => {
   const a = [tap(1), tap(3)];
   const b = [tap(2), tap(3), { t: 3, d: 1, by: 'laptop' }];
   assert.deepEqual(mergeLogs(a, b).map((e) => `${e.t}${e.by[0]}`), ['1p', '2p', '3p', '3l']);
+});
+
+const mark = (t: number): LogEntry => ({ t, d: 0, by: 'phone', start: true });
+
+test('Start session splits a session early and times its first row', () => {
+  const log = [
+    ...taps(at(7, 19), 3), // 19:00, 19:05, 19:10
+    mark(at(7, 19, 20)), // a 10-minute break, then Start session
+    tap(at(7, 19, 28)),
+    tap(at(7, 19, 33)),
+  ];
+  const s = logStats(log, at(7, 23));
+  assert.equal(s.tracked, 5); // the marker isn't a row
+  assert.equal(s.sessions.length, 2); // an 18-min gap alone would not split
+  assert.equal(s.sessions[1].start, at(7, 19, 20));
+  assert.equal(s.sessions[1].minutes, 13); // from the marker, not an estimate
+  assert.equal(s.minPerRow, 5); // intervals 5, 5, 8, 5
+  assert.equal(s.sessions[0].minutes, 10 + 5);
+
+  const p = project({ rows_done: 5, log });
+  assert.equal(stepTimes(p)[0].minutes, 5 + 5 + 5 + 8 + 5);
+});
+
+test('a stale Start session marker is ignored', () => {
+  const log = [mark(at(7, 18)), ...taps(at(7, 19), 3)];
+  const s = logStats(log, at(7, 23));
+  assert.equal(s.sessions.length, 1);
+  assert.equal(s.sessions[0].start, at(7, 19));
+  assert.equal(s.sessions[0].minutes, 10 + 5); // typical row for the first one
+});
+
+test('current session: a fresh marker, recent taps, or none', () => {
+  const log = [...taps(at(7, 19), 3), mark(at(7, 21))];
+  assert.deepEqual(currentSession(log, at(7, 21, 5)), { start: at(7, 21), rows: 0, marked: true });
+  const later = [...log, tap(at(7, 21, 7)), tap(at(7, 21, 13))];
+  assert.deepEqual(currentSession(later, at(7, 21, 20)), { start: at(7, 21), rows: 2, marked: true });
+  assert.deepEqual(currentSession(taps(at(7, 19), 3), at(7, 19, 20)), { start: at(7, 18, 55), rows: 3, marked: false });
+  assert.equal(currentSession(later, at(7, 23)), null);
 });

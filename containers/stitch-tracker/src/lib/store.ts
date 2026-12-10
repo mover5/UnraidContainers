@@ -126,6 +126,15 @@ export function setRows(id: string, rows: number, kind: 'tap' | 'set') {
   commit(true);
 }
 
+/** Mark the start of a knitting session (an optional, more precise session boundary). */
+export function startSession(id: string) {
+  if (!getProject(id)) return;
+  const entry = { t: stamp(), d: 0, by: device, start: true as const };
+  all = all.map((q) => (q.id === id ? { ...q, log: [...q.log, entry] } : q));
+  dirty.add(id);
+  commit(true);
+}
+
 export const deleteProject = (id: string) => updateProject(id, { deleted: true });
 
 // ---- used by the sync engine ----

@@ -22,6 +22,8 @@ export interface LogEntry {
   d: number; // change to rows_done
   by: string; // device id
   set?: true;
+  /** A Start session tap (d is 0): begins a session and times its first row. */
+  start?: true;
 }
 
 export type ProjectStatus = 'active' | 'finished';

@@ -48,10 +48,12 @@ export function sanitize(doc, id) {
   const maxStamp = Date.now() + MAX_CLOCK_SKEW_MS;
   for (const f of SYNC_FIELDS) stamps[f] = int(doc.stamps?.[f], 0, maxStamp, 0);
   const log = (Array.isArray(doc.log) ? doc.log : [])
-    .filter((e) => e && DEVICE.test(e.by) && Number.isFinite(e.t) && Number.isFinite(e.d) && e.d !== 0)
+    // d is 0 only for a Start session marker.
+    .filter((e) => e && DEVICE.test(e.by) && Number.isFinite(e.t) && Number.isFinite(e.d) && (e.d !== 0) !== (e.start === true))
     .map((e) => {
       const out = { t: int(e.t, 0, maxStamp, 0), d: int(e.d, -10_000_000, 10_000_000, 0), by: e.by };
       if (e.set === true) out.set = true;
+      if (e.start === true) out.start = true;
       return out;
     })
     .sort((a, b) => a.t - b.t)

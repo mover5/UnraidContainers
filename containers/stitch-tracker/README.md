@@ -35,7 +35,9 @@ next row is, and tells you when to change colors.
     the project started.
   - *Rows per day:* a 30-day or 12-week bar chart (tap a bar for its value),
     plus averages per knitting day, per calendar day, and per week.
-  - *Pace:* time spent knitting, sessions, rows per hour / minutes per row,
+  - *Pace:* time spent knitting, sessions (inferred from gaps between taps,
+    or started explicitly with the optional **Start session** button on the
+    knitting view, which also shows the session in progress), rows per hour / minutes per row,
     stitches per minute, best day, current and longest streak.
   - *When you knit:* rows by weekday and by part of the day.
   - *Size:* stitches knitted, length so far and to go.
@@ -60,8 +62,12 @@ row counts are logged too, but flagged so they don't count toward pace.
 The log merges as a union (an entry is identified by time + device), so taps
 from two devices never overwrite each other. Rows counted before the log
 existed are shown as "before tracking". Taps less than ~30 minutes apart
-(longer if your rows are slow) count as one session; a session's time is its
-span plus one typical row. The server keeps the newest 20,000 entries. There's no login — like
+(3× your typical row time, if that's longer) count as one session; a
+session's time is its span plus one typical row (the first row is knitted
+before its tap). The optional **Start session** button under the knitting
+card overrides that: it logs a marker that starts a new session even after a
+short break, and times the session's first row from the marker. A marker
+older than the session gap when the next row is tapped is ignored. The server keeps the newest 20,000 entries. There's no login — like
 the other containers here, it assumes trusted LAN/Tailscale access.
 
 > **Offline app shell needs HTTPS.** Browsers only run service workers on

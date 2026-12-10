@@ -77,11 +77,13 @@ async function pass() {
     for (const id of store.dirtyIds()) {
       const doc = store.getRaw(id);
       if (!doc) continue;
-      const sent = JSON.stringify(doc.stamps);
+      // Log entries can be added without a stamp change (Start session), so count them too.
+      const sig = (p: Project | null) => (p ? JSON.stringify(p.stamps) + p.log.length : '');
+      const sent = sig(doc);
       try {
         const saved = await req<Project>(`/projects/${id}`, { method: 'PUT', body: JSON.stringify(doc) });
         // Untouched since we sent it: the server's merged copy is authoritative.
-        if (JSON.stringify(store.getRaw(id)?.stamps) === sent) store.replaceFromServer(saved);
+        if (sig(store.getRaw(id)) === sent) store.replaceFromServer(saved);
         else store.absorb([saved], { full: false });
       } catch (e) {
         // A 4xx means the server will never accept this copy; don't retry forever.

@@ -24,3 +24,4 @@ export const IconClipboard = base(['M9 4h6v3H9z', 'M9 5H6v15h12V5h-3', 'M9 12h6'
 export const IconSun = base(['M12 4V2', 'M12 22v-2', 'M4 12H2', 'M22 12h-2', 'M12 17a5 5 0 100-10 5 5 0 000 10z']);
 export const IconCopy = base(['M8 8h12v12H8z', 'M4 16V4h12']);
 export const IconChart = base(['M3 20h18', 'M6 20v-6', 'M12 20V5', 'M18 20v-10']);
+export const IconTimer = base(['M12 9v4l2.5 1.5', 'M12 21a8 8 0 100-16 8 8 0 000 16z', 'M9 2h6']);

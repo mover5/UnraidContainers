@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useProject, useWakeLock } from '../hooks/useStore';
-import { setRows, updateProject } from '../lib/store.ts';
+import { setRows, startSession, updateProject } from '../lib/store.ts';
+import { currentSession, fmtMinutes } from '../lib/stats.ts';
 import { colorById, contrastText, position, stepStarts } from '../lib/pattern.ts';
 import type { Project } from '../lib/types.ts';
 import { ColorPill, EmptyState, StripeBar, Swatch } from '../components/ui';
-import { IconBack, IconChart, IconCheck, IconEdit, IconSun, IconUndo } from '../components/icons';
+import { IconBack, IconChart, IconCheck, IconEdit, IconSun, IconTimer, IconUndo } from '../components/icons';
 
 const WAKE_KEY = 'st.keepAwake';
 
@@ -129,6 +130,8 @@ function KnitView({ project: p }: { project: Project }) {
         </div>
       </section>
 
+      {!pos.finished && <SessionBar project={p} />}
+
       {hasPattern && <StripeBar project={p} height="h-4" />}
 
       {!hasPattern && (
@@ -154,6 +157,39 @@ function KnitView({ project: p }: { project: Project }) {
           <IconSun className="h-4 w-4" /> Keep screen on while knitting
         </label>
       )}
+    </div>
+  );
+}
+
+/**
+ * The session in progress, and an optional button to start a new one. Without
+ * it, sessions are inferred from gaps between taps (marked ~ as an estimate).
+ */
+function SessionBar({ project: p }: { project: Project }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const now = Date.now();
+  const cur = currentSession(p.log, now);
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-edge px-3 py-1.5 text-sm">
+      <span className="flex min-w-0 items-center gap-2 text-muted">
+        <IconTimer className="h-4 w-4 shrink-0" />
+        {cur ? (
+          <span className="truncate tabular-nums">
+            This session · <b className="text-cream">{cur.rows}</b> row{cur.rows === 1 ? '' : 's'} ·{' '}
+            {cur.marked ? '' : '~'}
+            {fmtMinutes((now - cur.start) / 60_000)}
+          </span>
+        ) : (
+          <span className="truncate">Sitting down to knit?</span>
+        )}
+      </span>
+      <button className="btn-ghost shrink-0 !px-3 !py-1 text-xs" onClick={() => startSession(p.id)}>
+        {cur ? 'New session' : 'Start session'}
+      </button>
     </div>
   );
 }

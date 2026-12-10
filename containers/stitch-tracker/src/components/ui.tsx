@@ -136,3 +136,47 @@ export function EmptyState({ title, hint, children }: { title: string; hint?: st
     </div>
   );
 }
+
+/**
+ * Optional positive number (blank = unset). Whole numbers unless `decimal`.
+ * Keeps a text draft like NumberField so it can be cleared while typing.
+ */
+export function OptionalNumberField({
+  value,
+  onChange,
+  decimal = false,
+  className = 'input',
+  ...rest
+}: {
+  value: number | null;
+  onChange: (n: number | null) => void;
+  decimal?: boolean;
+  className?: string;
+  id?: string;
+  placeholder?: string;
+  'aria-label'?: string;
+}) {
+  const show = (v: number | null) => (v == null ? '' : String(v));
+  const [draft, setDraft] = useState(show(value));
+  useEffect(() => {
+    setDraft((d) => (d.trim() === '' ? value == null : Number(d) === value) ? d : show(value));
+  }, [value]);
+  return (
+    <input
+      {...rest}
+      type="text"
+      inputMode={decimal ? 'decimal' : 'numeric'}
+      className={className}
+      value={draft}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        const t = e.target.value.replace(decimal ? /[^\d.]/g : /[^\d]/g, '');
+        setDraft(t);
+        if (t === '') return value !== null && onChange(null);
+        const n = Number(t);
+        if (Number.isFinite(n) && n > 0 && n !== value) onChange(n);
+      }}
+      onBlur={() => setDraft(show(value))}
+    />
+  );
+}

@@ -57,3 +57,28 @@ test('caps timestamps from a device whose clock is far ahead', async () => {
     assert.ok(saved.created_at <= Date.now() + 10 * 60 * 1000);
   });
 });
+
+test('row logs from different devices merge as a union; a client without a log keeps it', async () => {
+  await withServer(async (base) => {
+    const doc = { id: 'p3', name: 'Scarf', rows_done: 2, stamps: { rows_done: 10 } };
+    await put(base, { ...doc, log: [{ t: 1, d: 1, by: 'phone' }, { t: 2, d: 1, by: 'phone' }] });
+    await put(base, { ...doc, log: [{ t: 2, d: 1, by: 'laptop' }, { t: 3, d: 9, by: 'laptop', set: true }, { t: 4, d: 1, by: 'bad id!' }] });
+    // An older app version that knows nothing about logs or gauge.
+    const saved = await (await put(base, { ...doc, notes: 'hi', stamps: { notes: 20 } })).json();
+    assert.deepEqual(
+      saved.log.map((e) => `${e.t}${e.by}${e.set ? '*' : ''}`),
+      ['1phone', '2phone', '2laptop', '3laptop*'],
+    );
+    assert.equal(saved.notes, 'hi');
+  });
+});
+
+test('stitches, gauge and length are optional positive numbers', async () => {
+  await withServer(async (base) => {
+    const t = { stitches: 5, rows_per_inch: 5, target_length: 5 };
+    const a = await (await put(base, { id: 'p4', stitches: 60.4, rows_per_inch: 5.555, target_length: -3, stamps: t })).json();
+    assert.deepEqual([a.stitches, a.rows_per_inch, a.target_length], [60, 5.56, null]);
+    const b = await (await put(base, { id: 'p5', stitches: '', stamps: t })).json();
+    assert.equal(b.stitches, null);
+  });
+});

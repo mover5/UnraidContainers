@@ -6,7 +6,16 @@ import { IconBack } from '../components/icons';
 
 export default function NewProject() {
   const nav = useNavigate();
-  const [form, setForm] = useState<FormValue>({ name: '', description: '', notes: '', colors: [], steps: [] });
+  const [form, setForm] = useState<FormValue>({
+    name: '',
+    description: '',
+    notes: '',
+    colors: [],
+    steps: [],
+    stitches: null,
+    rows_per_inch: null,
+    target_length: null,
+  });
 
   const create = () => {
     const p = createProject({ ...form, name: form.name.trim() || 'Untitled project' });

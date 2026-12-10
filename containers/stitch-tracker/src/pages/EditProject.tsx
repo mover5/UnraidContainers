@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useProject } from '../hooks/useStore';
 import ProjectForm from '../components/ProjectForm';
-import { deleteProject, updateProject } from '../lib/store.ts';
+import { deleteProject, setRows, updateProject } from '../lib/store.ts';
 import { totalRows } from '../lib/pattern.ts';
 import { EmptyState, NumberField } from '../components/ui';
 import { IconBack, IconTrash } from '../components/icons';
@@ -43,7 +43,7 @@ export default function EditProject() {
           <NumberField
             className="input w-24 !py-1.5 text-center tabular-nums"
             value={p.rows_done}
-            onChange={(n) => updateProject(p.id, { rows_done: n })}
+            onChange={(n) => setRows(p.id, n, 'set')}
             aria-label="Rows completed"
           />
           {total > 0 && <span className="text-muted">of {total}</span>}

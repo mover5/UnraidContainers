@@ -7,7 +7,7 @@ import { parsePattern } from '../lib/parse.ts';
 import { colorById, totalRows } from '../lib/pattern.ts';
 import type { Step, YarnColor } from '../lib/types.ts';
 import { uuid } from '../lib/uuid.ts';
-import { NumberField, Swatch } from './ui';
+import { NumberField, OptionalNumberField, Swatch } from './ui';
 import { IconClipboard, IconCopy, IconDown, IconPlus, IconUp, IconX } from './icons';
 
 export interface FormValue {
@@ -16,6 +16,9 @@ export interface FormValue {
   notes: string;
   colors: YarnColor[];
   steps: Step[];
+  stitches: number | null;
+  rows_per_inch: number | null;
+  target_length: number | null;
 }
 
 export default function ProjectForm({
@@ -64,9 +67,64 @@ export default function ProjectForm({
         </div>
       </section>
 
+      <SizeEditor value={value} onChange={onChange} />
       <ColorsEditor colors={value.colors} steps={value.steps} onChange={onChange} />
       <PatternEditor value={value} onChange={onChange} startWithPaste={startWithPaste} />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- size & gauge
+
+const CAST_ON = /cast\s*on\s*(\d{1,5})/i;
+
+function SizeEditor({ value, onChange }: { value: FormValue; onChange: (patch: Partial<FormValue>) => void }) {
+  const castOn = value.stitches == null ? Number(CAST_ON.exec(`${value.notes}\n${value.description}`)?.[1] ?? 0) : 0;
+  const field = 'input !py-1.5 tabular-nums';
+  return (
+    <section className="card space-y-3 p-4">
+      <div>
+        <h2 className="heading">Size &amp; gauge</h2>
+        <p className="text-xs text-muted">Optional. Used for stitch counts and length on the Stats page.</p>
+      </div>
+      <div className="grid grid-cols-3 items-end gap-2">
+        <div>
+          <label className="label" htmlFor="pf-st">Stitches/row</label>
+          <OptionalNumberField id="pf-st" className={field} placeholder="60" value={value.stitches} onChange={(n) => onChange({ stitches: n })} />
+        </div>
+        <div>
+          <label className="label" htmlFor="pf-rpi">Rows/inch</label>
+          <OptionalNumberField
+            id="pf-rpi"
+            decimal
+            className={field}
+            placeholder="5.5"
+            value={value.rows_per_inch}
+            onChange={(n) => onChange({ rows_per_inch: n })}
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor="pf-len">Length (in)</label>
+          <OptionalNumberField
+            id="pf-len"
+            decimal
+            className={field}
+            placeholder="72"
+            value={value.target_length}
+            onChange={(n) => onChange({ target_length: n })}
+          />
+        </div>
+      </div>
+      {castOn > 0 && (
+        <button type="button" className="text-sm text-wool underline" onClick={() => onChange({ stitches: castOn })}>
+          Use {castOn} stitches (cast on, from your notes)
+        </button>
+      )}
+      <p className="text-xs text-muted">
+        Length is the finished length you're aiming for. With a pattern, the pattern sets the row count instead; with
+        no pattern, length × rows per inch becomes the goal.
+      </p>
+    </section>
   );
 }
 

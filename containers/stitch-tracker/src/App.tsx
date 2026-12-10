@@ -4,6 +4,8 @@ import Projects from './pages/Projects';
 import Knit from './pages/Knit';
 import EditProject from './pages/EditProject';
 import NewProject from './pages/NewProject';
+import Stats from './pages/Stats';
+import AllStats from './pages/AllStats';
 
 export default function App() {
   return (
@@ -23,6 +25,8 @@ export default function App() {
           <Route path="/new" element={<NewProject />} />
           <Route path="/p/:id" element={<Knit />} />
           <Route path="/p/:id/edit" element={<EditProject />} />
+          <Route path="/p/:id/stats" element={<Stats />} />
+          <Route path="/stats" element={<AllStats />} />
           <Route path="*" element={<Projects />} />
         </Routes>
       </main>

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useProject, useWakeLock } from '../hooks/useStore';
-import { updateProject } from '../lib/store.ts';
+import { setRows, updateProject } from '../lib/store.ts';
 import { colorById, contrastText, position, stepStarts } from '../lib/pattern.ts';
 import type { Project } from '../lib/types.ts';
 import { ColorPill, EmptyState, StripeBar, Swatch } from '../components/ui';
-import { IconBack, IconCheck, IconEdit, IconSun, IconUndo } from '../components/icons';
+import { IconBack, IconChart, IconCheck, IconEdit, IconSun, IconUndo } from '../components/icons';
 
 const WAKE_KEY = 'st.keepAwake';
 
@@ -49,9 +49,10 @@ function KnitView({ project: p }: { project: Project }) {
 
   // Brief "pop" on the counter after each tap, so a completed row registers.
   const [bump, setBump] = useState(0);
-  const setRows = (n: number) => updateProject(p.id, { rows_done: Math.max(0, n) });
+  const tapRows = (n: number) => setRows(p.id, n, 'tap');
+  const jumpTo = (n: number) => setRows(p.id, n, 'set');
   const rowDone = () => {
-    setRows(p.rows_done + 1);
+    tapRows(p.rows_done + 1);
     setBump((b) => b + 1);
     navigator.vibrate?.(12);
   };
@@ -63,6 +64,9 @@ function KnitView({ project: p }: { project: Project }) {
           <IconBack className="h-5 w-5" />
         </Link>
         <h1 className="heading min-w-0 flex-1 truncate text-xl">{p.name || 'Untitled project'}</h1>
+        <Link to={`/p/${p.id}/stats`} className="btn-icon" aria-label="Stats">
+          <IconChart className="h-5 w-5" />
+        </Link>
         <Link to={`/p/${p.id}/edit`} className="btn-ghost !px-3 !py-1.5 text-sm">
           <IconEdit className="h-4 w-4" /> Edit
         </Link>
@@ -73,7 +77,7 @@ function KnitView({ project: p }: { project: Project }) {
         {doneColor && <div className="h-2" style={{ background: doneColor.hex }} />}
         <div className="space-y-4 p-4">
           {pos.finished ? (
-            <Finished project={p} onUndo={() => setRows(pos.total - 1)} />
+            <Finished project={p} onUndo={() => (p.rows_done === pos.total ? tapRows : jumpTo)(pos.total - 1)} />
           ) : (
             <>
               {/* Completed rows are the headline; the upcoming row sits below it. */}
@@ -112,7 +116,7 @@ function KnitView({ project: p }: { project: Project }) {
               </button>
 
               <div className="flex items-center justify-between text-sm">
-                <button className="btn-ghost !py-1.5" onClick={() => setRows(p.rows_done - 1)} disabled={p.rows_done === 0}>
+                <button className="btn-ghost !py-1.5" onClick={() => tapRows(p.rows_done - 1)} disabled={p.rows_done === 0}>
                   <IconUndo className="h-4 w-4" /> Undo row
                 </button>
                 <span className="tabular-nums text-muted">
@@ -142,7 +146,7 @@ function KnitView({ project: p }: { project: Project }) {
         </section>
       )}
 
-      {hasPattern && <PatternList project={p} current={pos.finished ? -1 : pos.stepIndex} onJump={setRows} />}
+      {hasPattern && <PatternList project={p} current={pos.finished ? -1 : pos.stepIndex} onJump={jumpTo} />}
 
       {wake.supported && (
         <label className="flex cursor-pointer items-center justify-center gap-2 py-2 text-sm text-muted">

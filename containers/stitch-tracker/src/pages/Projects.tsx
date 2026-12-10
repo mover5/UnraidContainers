@@ -5,7 +5,7 @@ import { colorById, position } from '../lib/pattern.ts';
 import { updatedAt } from '../lib/merge.ts';
 import type { Project } from '../lib/types.ts';
 import { ColorPill, EmptyState, StripeBar, Swatch } from '../components/ui';
-import { IconPlus } from '../components/icons';
+import { IconChart, IconPlus } from '../components/icons';
 
 export default function Projects() {
   const projects = useProjects();
@@ -18,9 +18,16 @@ export default function Projects() {
     <div className="space-y-5">
       <div className="flex items-end justify-between">
         <h1 className="heading text-2xl">Projects</h1>
-        <Link to="/new" className="btn-primary">
-          <IconPlus className="h-4 w-4" /> New project
-        </Link>
+        <div className="flex items-center gap-1">
+          {projects.length > 0 && (
+            <Link to="/stats" className="btn-icon" aria-label="Stats for all projects">
+              <IconChart className="h-5 w-5" />
+            </Link>
+          )}
+          <Link to="/new" className="btn-primary">
+            <IconPlus className="h-4 w-4" /> New project
+          </Link>
+        </div>
       </div>
 
       {projects.length === 0 && (

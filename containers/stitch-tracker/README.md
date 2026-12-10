@@ -25,6 +25,22 @@ next row is, and tells you when to change colors.
   Plus a stripe bar of the whole pattern, and a step list you can tap to
   jump to. Optional keep-screen-on (needs HTTPS).
 - **Plain row counter** for projects without a pattern.
+- **Size & gauge** (optional) — stitches per row, rows per inch, and a target
+  length. Offers the cast-on count from your notes in one tap. With no
+  pattern, length × rows per inch becomes the row goal.
+- **Stats** — the chart button on a project (or on the project list, for all
+  projects together) opens a separate page, so the knitting view stays clean:
+  - *Progress:* rows done / left, % complete, estimated finish date (recent
+    pace, falling back to the overall average), last knitted, rows/day since
+    the project started.
+  - *Rows per day:* a 30-day or 12-week bar chart (tap a bar for its value),
+    plus averages per knitting day, per calendar day, and per week.
+  - *Pace:* time spent knitting, sessions, rows per hour / minutes per row,
+    stitches per minute, best day, current and longest streak.
+  - *When you knit:* rows by weekday and by part of the day.
+  - *Size:* stitches knitted, length so far and to go.
+  - *Pattern:* rows and time per color (roughly how the yarn splits), color
+    changes, ends to weave in, longest/shortest stripe, time per stripe.
 - **Offline-first** — every edit and row tap is saved on the device
   (localStorage) and synced to the server when it's reachable: on load, when
   the browser comes back online, when you reopen the app, and every 30s while
@@ -36,7 +52,16 @@ Each project is a JSON document. Every field (name, notes, colors, steps,
 rows done, status, deleted) carries its own last-modified timestamp, and the
 server and client both merge **per field, newest wins**. So counting rows on
 your phone offline won't clobber a notes edit made on your laptop, and vice
-versa. Deletes are tombstones so they propagate too. There's no login — like
+versa. Deletes are tombstones so they propagate too.
+
+Stats come from a **row log** stored in each project: every Row done / Undo
+tap is recorded with its time and a random per-device id. Jumps and typed
+row counts are logged too, but flagged so they don't count toward pace.
+The log merges as a union (an entry is identified by time + device), so taps
+from two devices never overwrite each other. Rows counted before the log
+existed are shown as "before tracking". Taps less than ~30 minutes apart
+(longer if your rows are slow) count as one session; a session's time is its
+span plus one typical row. The server keeps the newest 20,000 entries. There's no login — like
 the other containers here, it assumes trusted LAN/Tailscale access.
 
 > **Offline app shell needs HTTPS.** Browsers only run service workers on
@@ -71,4 +96,15 @@ node scripts/make-icons.cjs      # re-render PNG icons from public/favicon.svg
 Layout: `src/lib/` holds the data model (`types.ts`), pattern math
 (`pattern.ts`), paste parser (`parse.ts`), local store (`store.ts`), and sync
 engine (`sync.ts`). `server/project.js` mirrors the merge rule from
-`src/lib/merge.ts` — change both together.
+`src/lib/merge.ts` — change both together. Stats are pure functions in
+`src/lib/stats.ts`, with the pages in `src/pages/Stats.tsx` and
+`src/pages/AllStats.tsx`.
+
+## Future ideas
+
+- **Yarn:** yards per skein and skeins per color, for yarn used per color
+  and a warning before a color runs out.
+- **Editable start / finish dates**, for projects begun before the app.
+- **Notes or photo log** pinned to a date or row.
+- **Per-step stitch counts**, for shaped patterns where the count changes
+  (stitches per row is one number per project today).

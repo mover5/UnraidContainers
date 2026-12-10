@@ -37,7 +37,7 @@ export function createApp(db, publicDirIn) {
   });
 
   const app = express();
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '5mb' }));
 
   const api = express.Router();
   api.get('/health', (_req, res) => {

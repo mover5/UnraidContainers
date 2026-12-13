@@ -35,10 +35,12 @@ TIERS = {
 AUTO_TOOLS = ("restart_container", "start_container")
 CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 HIDDEN_CATEGORIES = {"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"}  # control, format (bidi/zero-width), separators
-SENSITIVE_HOST_PATHS = ("/", "/var", "/var/run", "/run", "/proc", "/sys", "/dev", "/boot", "/etc", "/root",
-                        "/usr", "/lib", "/var/lib/docker")
-DANGEROUS_CAPS = {"ALL", "CAP_ALL", "SYS_ADMIN", "CAP_SYS_ADMIN", "SYS_MODULE", "CAP_SYS_MODULE", "SYS_PTRACE",
-                  "CAP_SYS_PTRACE", "SYS_RAWIO", "CAP_SYS_RAWIO", "DAC_READ_SEARCH", "CAP_DAC_READ_SEARCH"}
+SENSITIVE_HOST_PATHS = ("/var", "/run", "/proc", "/sys", "/dev", "/boot", "/etc", "/root", "/usr", "/lib",
+                        "/lib64", "/bin", "/sbin", "/opt", "/home", "/mnt/user/system", "/mnt/cache/system",
+                        "/mnt/user/appdata/unraid-ops", "/mnt/user/appdata/claude-ops")
+DANGEROUS_CAPS = {"ALL", "SYS_ADMIN", "SYS_MODULE", "SYS_PTRACE", "SYS_RAWIO", "DAC_READ_SEARCH", "DAC_OVERRIDE",
+                  "NET_ADMIN", "BPF", "PERFMON", "SYS_CHROOT", "SETFCAP", "SYS_BOOT", "SYS_TIME", "MKNOD",
+                  "SYSLOG", "MAC_ADMIN", "MAC_OVERRIDE", "LINUX_IMMUTABLE"}
 
 
 def has_hidden_chars(text: str) -> bool:
@@ -49,25 +51,36 @@ def strip_hidden(text: str) -> str:
     return "".join(" " if unicodedata.category(ch) in HIDDEN_CATEGORIES else ch for ch in text)
 
 
+def _under(path: str, root: str) -> bool:
+    return path == root or path.startswith(root + "/")
+
+
 def exec_hazard(raw: dict) -> str | None:
-    """Exec into this container would reach the host (root, namespaces, devices, sockets, system paths)."""
+    """Defense in depth behind exec_allowed: exec into this container could reach the host or other
+    containers (privilege, shared namespaces, capabilities, devices, sockets, system paths)."""
     host = raw.get("HostConfig") or {}
     if host.get("Privileged"):
         return "it is privileged"
-    for key in ("PidMode", "IpcMode", "UsernsMode", "NetworkMode", "UTSMode"):
-        if (host.get(key) or "") == "host":
-            return f"{key}=host"
-    caps = {c.upper() for c in host.get("CapAdd") or []}
+    for key in ("PidMode", "IpcMode", "UsernsMode", "UTSMode", "CgroupnsMode"):
+        mode = host.get(key) or ""
+        if mode == "host" or mode.startswith("container:"):
+            return f"{key}={mode}"
+    if (host.get("NetworkMode") or "") == "host":
+        return "NetworkMode=host"
+    caps = {c.upper().removeprefix("CAP_") for c in host.get("CapAdd") or []}
     if caps & DANGEROUS_CAPS:
         return f"it has {', '.join(sorted(caps & DANGEROUS_CAPS))}"
-    if host.get("Devices"):
+    for opt in host.get("SecurityOpt") or []:
+        if "unconfined" in opt or "label=disable" in opt or "label:disable" in opt:
+            return f"security option {opt}"
+    if host.get("Devices") or host.get("DeviceRequests") or host.get("DeviceCgroupRules"):
         return "it has host devices passed through"
     for m in raw.get("Mounts") or []:
         src = (m.get("Source") or "").rstrip("/") or "/"
         dst = m.get("Destination") or ""
-        if ".sock" in src or ".sock" in dst or "docker" in src.split("/")[-1:]:
-            return f"it mounts a socket ({src})"
-        if src in SENSITIVE_HOST_PATHS or src.startswith(("/var/lib/docker", "/proc/", "/sys/", "/dev/", "/boot/")):
+        if src == "/" or ".sock" in src or ".sock" in dst or "docker" in src.rsplit("/", 1)[-1]:
+            return f"it mounts {src}"
+        if any(_under(src, root) for root in SENSITIVE_HOST_PATHS):
             return f"it mounts the host path {src}"
     return None
 MAX_REASON = 300
@@ -175,9 +188,19 @@ class Actions:
             if self.policies.policy.is_forbidden(owner_name):
                 return f"{target} shares the network of {owner_name}", container_id
         if tool == "exec_in_container":
+            if not self.policies.policy.exec_permitted(target):
+                return f"{target} is not in exec_allowed (policy.yaml)", container_id
             why = exec_hazard(raw)
+            if not why and mode.startswith("container:"):
+                # Shares another container's network: that container must not be host-networked.
+                try:
+                    owner = await self.ops.proxy.inspect(mode.split(":", 1)[1])
+                    if ((owner.get("HostConfig") or {}).get("NetworkMode") or "") == "host":
+                        why = "it shares the network of a host-networked container"
+                except BackendError:
+                    why = "it shares another container's network, which can't be inspected"
             if why:
-                return f"exec into {target} would reach the host: {why}", container_id
+                return f"exec into {target} could reach the host: {why}", container_id
         return None, container_id
 
     # -- entry point from MCP ---------------------------------------------------------------------

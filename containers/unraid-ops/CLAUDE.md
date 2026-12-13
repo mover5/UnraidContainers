@@ -37,8 +37,8 @@ run.py → app/web.py            Starlette: dashboard, /mcp/read + /mcp/operate 
 - Approvals freeze `tool + args` at request time; `decide()` executes exactly the stored args. HA presses must
   carry the per-approval nonce. Only one transition out of `pending` (guarded `UPDATE ... WHERE status='pending'`).
 - Built-in forbidden targets (`policy.BUILTIN_FORBIDDEN`) can't be removed via policy.yaml. `Actions.target_hazard`
-  also blocks containers sharing a forbidden container's network namespace, and exec into anything that reaches
-  the host (`exec_hazard`: privileged, host namespaces, dangerous caps, devices, sockets, system paths; fails
+  also blocks containers sharing a forbidden container's network namespace. Exec is allowlist-only
+  (`policy.exec_allowed`, default empty); behind that, it blocks anything that could reach the host (`exec_hazard`: privileged, host namespaces, dangerous caps, devices, sockets, system paths; fails
   closed if the target can't be inspected). `decide()` re-runs these checks and compares the container ID
   frozen at request time before executing.
 - Text shown in approval notifications is one line per field: reasons are flattened, commands with control

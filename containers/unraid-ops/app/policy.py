@@ -36,6 +36,10 @@ protected: []
 # Containers whose logs are never served to any client.
 logs_denied: []
 
+# Phase 4: the ONLY containers exec_in_container may target (each exec still needs approval, and the
+# host-escape checks still apply). Empty = exec is off everywhere.
+exec_allowed: []
+
 # Limits on actions that run without approval (phase 2+). Over budget, they need approval.
 budgets:
   auto_restart_per_container: 1      # restarts/starts per container ...
@@ -64,6 +68,7 @@ class Policy:
     forbidden_targets: list[str] = field(default_factory=list)
     protected: list[str] = field(default_factory=list)
     logs_denied: list[str] = field(default_factory=list)
+    exec_allowed: list[str] = field(default_factory=list)
     budgets: Budgets = field(default_factory=Budgets)
 
     @staticmethod
@@ -75,6 +80,9 @@ class Policy:
 
     def is_forbidden(self, container: str) -> bool:
         return self._has(list(BUILTIN_FORBIDDEN) + self.forbidden_targets, container)
+
+    def exec_permitted(self, container: str) -> bool:
+        return self._has(self.exec_allowed, container)
 
     def is_protected(self, container: str) -> bool:
         return self._has(self.protected, container)
@@ -123,6 +131,7 @@ class PolicyStore:
             forbidden_targets=list(d.get("forbidden_targets") or []),
             protected=list(d.get("protected") or []),
             logs_denied=list(d.get("logs_denied") or []),
+            exec_allowed=list(d.get("exec_allowed") or []),
             budgets=Budgets(**{k: int(b.get(k, getattr(defaults, k))) for k in vars(defaults)}),
         )
 

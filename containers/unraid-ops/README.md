@@ -92,13 +92,16 @@ Phases are switched on independently, so each can be deployed and tested on its 
 ## Phase 4: exec
 
 Add Container → **unraid-ops-socket-proxy-exec** (Container: unraid-ops). unraid-ops:
-`DOCKER_WRITE_PROXY_URL=http://127.0.0.1:2376`, `ENABLE_EXEC=1`. Every exec needs approval. This proxy can
+`DOCKER_WRITE_PROXY_URL=http://127.0.0.1:2376`, `ENABLE_EXEC=1`, and list the containers exec may target
+in `policy.yaml` → `exec_allowed:` (empty = none). Every exec needs approval, and containers that could reach
+the host (privileged, host or shared namespaces, risky capabilities, devices, sockets, system paths) are
+refused even if listed. This proxy can
 create/delete at the Docker layer, so keep it stopped if you're not using exec.
 
 ## Files in `/config` (unraid-ops appdata, never mount into an agent)
 
 | File | |
 |---|---|
-| `policy.yaml` | forbidden/protected containers, logs_denied, budgets. Re-read on change. |
+| `policy.yaml` | forbidden/protected containers, logs_denied, exec_allowed, budgets. Re-read on change. |
 | `tokens.yaml` | token names, scopes, SHA-256 hashes (`python -m app.tokens`) |
 | `unraid-ops.db` | audit (append-only, enforced by triggers), events, approvals, agent activity |

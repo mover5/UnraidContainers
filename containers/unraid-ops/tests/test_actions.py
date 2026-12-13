@@ -23,8 +23,9 @@ def env(tmp_path, monkeypatch):
     settings = Settings()
     db = Database(settings.db_path)
     policies = PolicyStore(settings.policy_path, settings.tokens_path)
-    settings.policy_path.write_text(settings.policy_path.read_text().replace("protected: []",
-                                                                             "protected: [Home-Assistant]"))
+    settings.policy_path.write_text(settings.policy_path.read_text()
+                                    .replace("protected: []", "protected: [Home-Assistant]")
+                                    .replace("exec_allowed: []", "exec_allowed: [gluetun, Home-Assistant, deluge]"))
     api, ha, wp = FakeApi(), FakeHA(), FakeProxy()
     ops = Ops(settings, db, policies, TemplateIndex(tmp_path / "tpl"), FakeProxy(), api)
     actions = Actions(settings, db, policies, ops, Audit(db, settings), ha, write_proxy=wp)
@@ -163,9 +164,13 @@ async def test_long_command_flagged_truncated(env):
     ({"NetworkMode": "host"}, [], "NetworkMode=host"),
     ({"CapAdd": ["SYS_ADMIN"]}, [], "SYS_ADMIN"),
     ({"Devices": [{"PathOnHost": "/dev/dri"}]}, [], "devices"),
+    ({"PidMode": "container:abc"}, [], "PidMode=container:abc"),
+    ({"CapAdd": ["CAP_NET_ADMIN"]}, [], "NET_ADMIN"),
+    ({"SecurityOpt": ["apparmor=unconfined"]}, [], "unconfined"),
     ({}, [{"Source": "/var/run", "Destination": "/hostrun"}], "/var/run"),
-    ({}, [{"Source": "/", "Destination": "/host"}], "host path /"),
-    ({}, [{"Source": "/tmp/x.sock", "Destination": "/x.sock"}], "socket"),
+    ({}, [{"Source": "/etc/ssl", "Destination": "/ssl"}], "/etc/ssl"),
+    ({}, [{"Source": "/", "Destination": "/host"}], "mounts /"),
+    ({}, [{"Source": "/tmp/x.sock", "Destination": "/x.sock"}], "x.sock"),
 ])
 async def test_exec_hazards(env, hostcfg, mounts, needle):
     a = env["actions"]
@@ -178,6 +183,31 @@ async def test_exec_hazards(env, hostcfg, mounts, needle):
     a.ops.proxy.inspect = inspect
     r = await a.request(AGENT, "exec_in_container", "gluetun", "check something", {"command": "id"})
     assert r["status"] == "blocked" and needle in r["reason"]
+
+
+async def test_exec_allowlist(env):
+    a = env["actions"]
+    r = await a.request(AGENT, "exec_in_container", "Home-Assistant", "ok mounts", {"command": "id"})
+    assert r["status"] == "pending_approval"
+    env["settings"].policy_path.write_text("exec_allowed: []\n")
+    r = await a.request(AGENT, "exec_in_container", "Home-Assistant", "now not allowed", {"command": "id"})
+    assert r["status"] == "blocked" and "exec_allowed" in r["reason"]
+
+
+async def test_exec_shared_network_with_host_networked(env):
+    a = env["actions"]
+    real = a.ops.proxy.inspect
+
+    async def inspect(name):
+        if name == "hostnet":
+            return {"Name": "/hostnet", "HostConfig": {"NetworkMode": "host"}}
+        raw = await real(name)
+        if name == "deluge":
+            raw["HostConfig"] = {"NetworkMode": "container:hostnet"}
+        return raw
+    a.ops.proxy.inspect = inspect
+    r = await a.request(AGENT, "exec_in_container", "deluge", "shared netns test", {"command": "id"})
+    assert r["status"] == "blocked" and "host-networked" in r["reason"]
 
 
 async def test_hidden_unicode_rejected(env):

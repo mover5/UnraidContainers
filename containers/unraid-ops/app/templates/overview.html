@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block head %}<meta http-equiv="refresh" content="30">{% endblock %}
+{% block body %}
+{% if error %}<div class="alert">Docker backend unavailable: {{ error }}</div>{% endif %}
+{% if pending %}
+<section>
+  <h2>Pending approvals</h2>
+  <table>
+    <tr><th>ID</th><th>Action</th><th>Container</th><th>Reason</th><th>Expires</th></tr>
+    {% for a in pending %}
+    <tr class="warn"><td><a href="/approvals/{{ a.id }}">{{ a.id }}</a></td><td>{{ a.tool }}</td><td>{{ a.target }}</td><td>{{ a.reason }}</td><td>{{ a.expires }}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+<section>
+  <h2>Containers <small>{{ containers|length }} · automatic actions today {{ budget.used }}/{{ budget.limit }}</small></h2>
+  <table>
+    <tr><th>Name</th><th>State</th><th>Health</th><th>Deaths 24h</th><th>Network</th><th>Image</th><th>Status</th></tr>
+    {% for c in containers %}
+    <tr class="{{ 'bad' if c.restart_loop or c.health == 'unhealthy' else ('dim' if c.state != 'running' else '') }}">
+      <td><a href="/containers/{{ c.name }}">{{ c.name }}</a>{% if c.webui %} <a class="ext" href="{{ c.webui }}" target="_blank" rel="noopener">↗</a>{% endif %}</td>
+      <td>{{ c.state }}</td>
+      <td>{{ c.health or '' }}{% if c.restart_loop %} <b>restart loop</b>{% endif %}</td>
+      <td>{{ c.dies_24h or '' }}{% if c.oom_24h %} (OOM {{ c.oom_24h }}){% endif %}</td>
+      <td>{{ (c.networks or [c.network_mode])|join(', ') }}</td>
+      <td class="mono">{{ c.image }}</td>
+      <td>{{ c.status }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+<section>
+  <h2>Events, last 24h</h2>
+  <table>
+    <tr><th>Time</th><th>Container</th><th>Event</th><th>Exit</th></tr>
+    {% for e in events %}<tr><td>{{ e.time }}</td><td>{{ e.container }}</td><td>{{ e.action }}</td><td>{{ e.exit_code if e.exit_code is not none else '' }}</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}

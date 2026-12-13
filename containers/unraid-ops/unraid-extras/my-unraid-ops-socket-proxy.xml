@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>unraid-ops-socket-proxy</Name>
+  <Repository>tecnativa/docker-socket-proxy:latest</Repository>
+  <Registry>https://hub.docker.com/r/tecnativa/docker-socket-proxy</Registry>
+  <Network>container:unraid-ops</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Overview>GET-only Docker API for unraid-ops. Shares unraid-ops' network and listens on 127.0.0.1 only, so no other container can reach it. Start unraid-ops first.</Overview>
+  <Category>Tools:</Category>
+  <ExtraParams/>
+  <PostArgs/>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="" Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Bind" Target="BIND_CONFIG" Default="127.0.0.1:2375" Mode="" Description="Localhost only - do not change" Type="Variable" Display="always" Required="true" Mask="false">127.0.0.1:2375</Config>
+  <Config Name="CONTAINERS" Target="CONTAINERS" Default="1" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false">1</Config>
+  <Config Name="IMAGES" Target="IMAGES" Default="1" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false">1</Config>
+  <Config Name="INFO" Target="INFO" Default="1" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false">1</Config>
+  <Config Name="NETWORKS" Target="NETWORKS" Default="1" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false">1</Config>
+  <Config Name="EVENTS" Target="EVENTS" Default="1" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false">1</Config>
+  <Config Name="POST" Target="POST" Default="0" Mode="" Description="Keep 0: no writes through this proxy" Type="Variable" Display="always" Required="true" Mask="false">0</Config>
+  <Config Name="ALLOW_START" Target="ALLOW_START" Default="0" Mode="" Description="1 only if using ACTIONS_VIA_PROXY instead of an Unraid API operate key" Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>
+  <Config Name="ALLOW_STOP" Target="ALLOW_STOP" Default="0" Mode="" Description="1 only if using ACTIONS_VIA_PROXY" Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>
+  <Config Name="ALLOW_RESTARTS" Target="ALLOW_RESTARTS" Default="0" Mode="" Description="1 only if using ACTIONS_VIA_PROXY" Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>
+</Container>

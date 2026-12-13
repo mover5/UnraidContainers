@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Approval {{ a.id }} <small>{{ a.status }}</small></h2>
+<dl>
+  <dt>Action</dt><dd>{{ a.tool }}</dd>
+  <dt>Container</dt><dd>{{ a.target }}</dd>
+  <dt>Exact arguments</dt><dd><pre>{{ a.args|tojson(indent=2) }}</pre></dd>
+  <dt>Reason given</dt><dd>{{ a.reason }}</dd>
+  <dt>Why approval</dt><dd>{{ a.why_risky }}</dd>
+  <dt>Requested by</dt><dd>{{ a.client }} at {{ a.created }}</dd>
+  <dt>Expires</dt><dd>{{ a.expires }}</dd>
+  <dt>Decided</dt><dd>{{ a.decided_by or '-' }} {{ a.decided_at or '' }}</dd>
+  {% if a.result %}<dt>Result</dt><dd><pre>{{ a.result|tojson(indent=2) }}</pre></dd>{% endif %}
+  {% if a.error %}<dt>Error</dt><dd class="bad">{{ a.error }}</dd>{% endif %}
+</dl>
+{% endblock %}

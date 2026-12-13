@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Approvals</h2>
+<p class="note">Approve or deny on the phone (Home Assistant). This page is view-only. Fallback on the host:
+<code>docker exec unraid-ops python -m app.approvals approve &lt;id&gt;</code></p>
+<table>
+  <tr><th>ID</th><th>Created</th><th>Client</th><th>Action</th><th>Container</th><th>Reason</th><th>Status</th><th>Decided by</th></tr>
+  {% for a in rows %}
+  <tr class="{{ 'warn' if a.status == 'pending' else ('bad' if a.status in ('failed', 'denied') else '') }}">
+    <td><a href="/approvals/{{ a.id }}">{{ a.id }}</a></td><td>{{ a.created }}</td><td>{{ a.client }}</td><td>{{ a.tool }}</td>
+    <td>{{ a.target }}</td><td>{{ a.reason }}</td><td>{{ a.status }}</td><td>{{ a.decided_by or '' }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

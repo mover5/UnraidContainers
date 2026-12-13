@@ -1,0 +1,61 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>unraid-ops</Name>
+  <Repository>ghcr.io/mover5/unraid-ops:latest</Repository>
+  <Registry>https://ghcr.io/mover5/unraid-ops</Registry>
+  <Network>lcarsnet</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/mover5/UnraidContainers/issues</Support>
+  <Overview>
+    MCP server that lets Claude agents read and (with approval) manage the Unraid Docker containers.
+    Uses the Unraid API where it can and a read-only docker-socket-proxy (which must share this
+    container's network) for the rest. Every call is audited; risky actions need approval on your
+    phone through Home Assistant. Dashboard on port 9393 (read-only, no login).
+  </Overview>
+  <Category>Tools: Productivity:</Category>
+  <Icon>https://raw.githubusercontent.com/mover5/UnraidContainers/main/containers/unraid-ops/icon.png</Icon>
+  <WebUI>http://[IP]:[PORT:9393]/</WebUI>
+  <ExtraParams/>
+  <PostArgs/>
+  <DonateText/>
+  <DonateLink/>
+  <DonateImg/>
+
+  <Config Name="Web UI / MCP Port" Target="9393" Default="9393" Mode="tcp" Description="Dashboard, /mcp/read, /mcp/operate, /api/ingest" Type="Port" Display="always" Required="true" Mask="false"/>
+
+  <!-- Unraid API (Settings > Management Access > API) -->
+  <Config Name="Unraid API URL" Target="UNRAID_API_URL" Default="http://192.168.1.30:8888/graphql" Mode="" Description="GraphQL endpoint on the Unraid web UI port. Leave blank to use only the socket proxy." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Unraid API read key" Target="UNRAID_API_KEY" Default="" Mode="" Description="API key with DOCKER:READ_ANY (+ read on ARRAY, DISK, INFO, NOTIFICATIONS for server health)" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Unraid API operate key" Target="UNRAID_API_OPERATE_KEY" Default="" Mode="" Description="Phase 2+: key with DOCKER:READ_ANY + DOCKER:UPDATE_ANY. Never give it DELETE_ANY." Type="Variable" Display="always" Required="false" Mask="true"/>
+
+  <!-- Docker socket proxies (share this container's network) -->
+  <Config Name="Docker proxy URL" Target="DOCKER_PROXY_URL" Default="http://127.0.0.1:2375" Mode="" Description="unraid-ops-socket-proxy (GET-only), reachable on localhost because it shares this container's network" Type="Variable" Display="advanced" Required="true" Mask="false"/>
+  <Config Name="Docker write proxy URL" Target="DOCKER_WRITE_PROXY_URL" Default="" Mode="" Description="Phase 4 only: unraid-ops-socket-proxy-exec (POST=1 EXEC=1), e.g. http://127.0.0.1:2376" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+
+  <!-- Phase switches -->
+  <Config Name="Enable actions (phase 2)" Target="ENABLE_ACTIONS" Default="0" Mode="" Description="1 = restart/start/stop/notify_user tools for operate tokens, with budgets and approvals" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Enable updates (phase 3)" Target="ENABLE_UPDATES" Default="0" Mode="" Description="1 = update_container tool (always needs approval; uses the Unraid API operate key)" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Enable exec (phase 4)" Target="ENABLE_EXEC" Default="0" Mode="" Description="1 = exec_in_container tool (always needs approval; needs the write proxy)" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Actions via proxy" Target="ACTIONS_VIA_PROXY" Default="0" Mode="" Description="Fallback: use the read proxy's ALLOW_START/STOP/RESTARTS for actions when there is no operate API key" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+
+  <!-- Home Assistant (approvals + notifications) -->
+  <Config Name="Home Assistant URL" Target="HA_URL" Default="http://192.168.1.30:8123" Mode="" Description="Phase 2+: Home Assistant base URL" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Home Assistant token" Target="HA_TOKEN" Default="" Mode="" Description="Long-lived access token of a dedicated HA user (e.g. unraid-ops)" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="HA notify service" Target="HA_NOTIFY_SERVICE" Default="notify.mobile_app_pixel_8_pro" Mode="" Description="Companion-app notify service that receives approval requests" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Public URL" Target="PUBLIC_URL" Default="http://192.168.1.30:9393" Mode="" Description="Base URL for Details links in notifications" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Approval TTL seconds" Target="APPROVAL_TTL_SECONDS" Default="900" Mode="" Description="Unanswered approvals expire (= denied) after this" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+
+  <!-- Optional InfluxDB export of the audit log -->
+  <Config Name="InfluxDB URL" Target="INFLUX_URL" Default="" Mode="" Description="Optional, e.g. http://InfluxDB:8086. Writes measurement unraid_ops_audit" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="InfluxDB token" Target="INFLUX_TOKEN" Default="" Mode="" Description="Write token" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="InfluxDB org" Target="INFLUX_ORG" Default="LCARS" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="InfluxDB bucket" Target="INFLUX_BUCKET" Default="unraid" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+
+  <Config Name="Allowed Hosts" Target="ALLOWED_HOSTS" Default="" Mode="" Description="Extra hostnames the dashboard may be opened by (IPs, localhost and unraid-ops always work)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Timezone" Target="TZ" Default="America/Chicago" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+
+  <!-- Volumes -->
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/unraid-ops" Mode="rw" Description="Database, policy.yaml, tokens.yaml. Never mount this into an agent container." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Unraid templates" Target="/templates" Default="/boot/config/plugins/dockerMan/templates-user" Mode="ro" Description="Read-only: container purposes and which fields are masked" Type="Path" Display="always" Required="true" Mask="false"/>
+</Container>

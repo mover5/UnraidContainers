@@ -1,0 +1,43 @@
+# unraid-ops
+
+MCP server + policy engine + audit log + dashboard for Unraid container management. The agent side
+(Claude-Ops) lives in `agent-profile/`. Deployment, by phase: `README.md`. Design (outside this repo):
+`Designs/unraid-ops/unraid-ops-design.md`.
+
+## Development
+
+```bash
+cd containers/unraid-ops
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest -q          # fakes for Docker, Unraid API and HA; runs anywhere
+CONFIG_PATH=./tmp-config DOCKER_PROXY_URL=http://127.0.0.1:1 python run.py   # dashboard on :9393
+```
+
+## Architecture
+
+```
+run.py → app/web.py            Starlette: dashboard, /mcp/read + /mcp/operate (McpAuth), /api/ingest, /internal/*
+           ├ mcp_tools.py      one MCPServer per scope; read tools in both, action tools only in operate + phase flags
+           ├ service.py        Ops: reads. proxy for list/inspect/stats/events, Unraid API for logs (proxy fallback,
+           │                   10-min backoff per capability), server health, updates
+           ├ actions.py        tiers (routine/risky/forbidden), budgets from audit counts, approvals, executor
+           ├ ha.py             notify (REST) + mobile_app_notification_action listener (WebSocket)
+           ├ backends/         proxy.py (Docker Engine API, log demux, exec) · unraid_api.py (GraphQL)
+           ├ policy.py         policy.yaml + tokens.yaml (sha256), re-read on mtime change
+           ├ audit.py · db.py  SQLite (append-only audit via triggers) + optional InfluxDB line protocol
+           ├ events.py         Docker /events → events table (no exec_* events: health checks spam them)
+           ├ redact.py · templates_xml.py
+           └ probe.py · tokens.py · approvals.py   CLIs (python -m app.<name>)
+```
+
+## Invariants (keep them)
+
+- Policy is enforced in `actions.py`, never by prompt text. Forbidden targets: no action, whatever the tier.
+- Approvals freeze `tool + args` at request time; `decide()` executes exactly the stored args. HA presses must
+  carry the per-approval nonce. Only one transition out of `pending` (guarded `UPDATE ... WHERE status='pending'`).
+- Read tokens must not *see* action tools (separate MCPServer instance), not just be refused.
+- The dashboard has no login: it never shows env vars, logs or exec output.
+- Log/exec output is returned with `untrusted_content: true`.
+- SQLite runs `synchronous=NORMAL` (WAL). FULL fsyncs each insert and is very slow on btrfs.
+- `asyncio.wait`/`gather` on already-finished tasks may not yield; `Actions.drain` sleeps(0) for that reason.

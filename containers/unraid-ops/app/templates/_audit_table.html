@@ -1,0 +1,11 @@
+<table>
+  <tr><th>Time</th><th>Client</th><th>Tool</th><th>Container</th><th>Tier</th><th>Decision</th><th>Approver</th><th>Backend</th><th>ms</th><th>Result / error</th></tr>
+  {% for r in rows %}
+  <tr class="{{ 'bad' if r.error or r.decision in ('blocked', 'denied') else ('warn' if r.decision in ('pending_approval', 'expired') else '') }}">
+    <td>{{ r.time }}</td><td>{{ r.client }}</td><td>{{ r.tool }}</td><td>{{ r.target or '' }}</td>
+    <td>{{ r.tier }}</td><td>{{ r.decision }}{% if r.approval_id %} <a href="/approvals/{{ r.approval_id }}">{{ r.approval_id }}</a>{% endif %}</td>
+    <td>{{ r.approver or '' }}</td><td>{{ r.backend or '' }}</td><td>{{ r.duration_ms if r.duration_ms is not none else '' }}</td>
+    <td class="mono small">{{ r.error or r.result or '' }}</td>
+  </tr>
+  {% endfor %}
+</table>

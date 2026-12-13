@@ -31,6 +31,7 @@
   <Config Name="Git User Name" Target="GIT_USER_NAME" Default="" Mode="" Description="Name for git commits" Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Git User Email" Target="GIT_USER_EMAIL" Default="" Mode="" Description="Email for git commits" Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="SSH Password" Target="SSH_PASSWORD" Default="" Mode="" Description="Set to enable SSH password auth (leave blank for key-only)" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Disable sudo" Target="DISABLE_SUDO" Default="0" Mode="" Description="1 = remove passwordless sudo for the claude user (used by Claude-Ops so the agent can't edit its own guardrails)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Timezone" Target="TZ" Default="America/New_York" Mode="" Description="Container timezone (e.g. America/Chicago, Europe/London)" Type="Variable" Display="always" Required="false" Mask="false"/>
 
   <!-- Volumes -->

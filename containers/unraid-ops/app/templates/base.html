@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}unraid-ops{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<header>
+  <a class="brand" href="/">unraid-ops</a>
+  <nav>
+    <a href="/">Overview</a><a href="/events">Events</a><a href="/audit">Audit</a>
+    <a href="/approvals">Approvals</a><a href="/agent">Agent runs</a><a href="/policy">Policy</a>
+  </nav>
+  <div class="chips">
+    <span class="chip on">read</span>
+    <span class="chip {{ 'on' if caps.actions_enabled else 'off' }}">actions{% if caps.lifecycle_backend %} · {{ caps.lifecycle_backend }}{% endif %}</span>
+    <span class="chip {{ 'on' if caps.updates_enabled else 'off' }}">updates</span>
+    <span class="chip {{ 'on' if caps.exec_enabled else 'off' }}">exec</span>
+    {% if caps.actions_enabled %}<span class="chip {{ 'on' if ha_connected else 'warn' }}">approvals · {{ 'HA connected' if ha_connected else caps.approvals }}</span>{% endif %}
+  </div>
+</header>
+<main>{% block body %}{% endblock %}</main>
+</body>
+</html>

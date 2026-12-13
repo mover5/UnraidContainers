@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>unraid-ops-socket-proxy-exec</Name>
+  <Repository>tecnativa/docker-socket-proxy:latest</Repository>
+  <Registry>https://hub.docker.com/r/tecnativa/docker-socket-proxy</Registry>
+  <Network>container:unraid-ops</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Overview>PHASE 4 ONLY. Write-capable Docker API (POST + EXEC) for approved exec_in_container calls. POST=1 also permits create/delete at this layer, so the unraid-ops policy engine is the only guard - leave this container stopped unless you use exec.</Overview>
+  <Category>Tools:</Category>
+  <ExtraParams/>
+  <PostArgs/>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="" Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Bind" Target="BIND_CONFIG" Default="127.0.0.1:2376" Mode="" Description="Localhost only; unraid-ops DOCKER_WRITE_PROXY_URL=http://127.0.0.1:2376" Type="Variable" Display="always" Required="true" Mask="false">127.0.0.1:2376</Config>
+  <Config Name="CONTAINERS" Target="CONTAINERS" Default="1" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false">1</Config>
+  <Config Name="EXEC" Target="EXEC" Default="1" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false">1</Config>
+  <Config Name="POST" Target="POST" Default="1" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false">1</Config>
+</Container>

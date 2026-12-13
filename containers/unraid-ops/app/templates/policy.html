@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Policy <small>read-only here; edit policy.yaml on the host</small></h2>
+<pre>{{ text }}</pre>
+<h3>Tokens</h3>
+<table>{% for n, s in tokens.items() %}<tr><td>{{ n }}</td><td>{{ s }}</td></tr>{% else %}<tr><td>No tokens yet: <code>docker exec unraid-ops python -m app.tokens add &lt;name&gt; read</code></td></tr>{% endfor %}</table>
+<h3>Backends</h3>
+<pre>{{ backends|tojson(indent=2) }}</pre>
+{% endblock %}

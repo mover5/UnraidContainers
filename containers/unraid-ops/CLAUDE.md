@@ -36,6 +36,13 @@ run.py → app/web.py            Starlette: dashboard, /mcp/read + /mcp/operate 
 - Policy is enforced in `actions.py`, never by prompt text. Forbidden targets: no action, whatever the tier.
 - Approvals freeze `tool + args` at request time; `decide()` executes exactly the stored args. HA presses must
   carry the per-approval nonce. Only one transition out of `pending` (guarded `UPDATE ... WHERE status='pending'`).
+- Built-in forbidden targets (`policy.BUILTIN_FORBIDDEN`) can't be removed via policy.yaml. `Actions.target_hazard`
+  also blocks containers sharing a forbidden container's network namespace, and exec into privileged or
+  docker.sock-mounting containers (fails closed if the target can't be inspected).
+- Text shown in approval notifications is one line per field: reasons are flattened, commands with control
+  characters are rejected, long commands are flagged TRUNCATED.
+- Listener: webhook auth by Authorization header only (no query-string secrets); webhook values go into prompts
+  cleaned, truncated, single-pass and inside `<untrusted-webhook-data>`.
 - Read tokens must not *see* action tools (separate MCPServer instance), not just be refused.
 - The dashboard has no login: it never shows env vars, logs or exec output.
 - Log/exec output is returned with `untrusted_content: true`.

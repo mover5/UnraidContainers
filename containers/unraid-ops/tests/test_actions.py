@@ -116,3 +116,43 @@ async def test_notify_rate_limit(env):
     for _ in range(10):
         assert (await a.notify_user(AGENT, "t", "m"))["sent"] is True
     assert (await a.notify_user(AGENT, "t", "m"))["sent"] is False
+
+
+async def test_hazards_and_spoofing(env):
+    a, ha = env["actions"], env["ha"]
+    proxy = a.ops.proxy
+    real_inspect = proxy.inspect
+
+    async def inspect(name):
+        raw = await real_inspect(name) if name in proxy.names else {"Name": "/unraid-ops"}
+        if name == "gluetun":
+            raw["Mounts"] = [{"Source": "/var/run/docker.sock", "Destination": "/var/run/docker.sock"}]
+        if name == "deluge":
+            raw["HostConfig"] = {"NetworkMode": "container:abc123"}
+        return raw
+    proxy.inspect = inspect
+    # sharing unraid-ops' network namespace -> forbidden even though not listed in policy.yaml
+    r = await a.request(AGENT, "restart_container", "deluge", "restart the shared-netns one")
+    assert r["status"] == "blocked" and "shares the network of unraid-ops" in r["reason"]
+    # exec into a container with the docker socket -> forbidden
+    r = await a.request(AGENT, "exec_in_container", "gluetun", "look around", {"command": "id"})
+    assert r["status"] == "blocked" and "Docker socket" in r["reason"]
+    # built-in forbidden name, even if policy.yaml is emptied
+    env["settings"].policy_path.write_text("forbidden_targets: []\n")
+    proxy.names.append("unraid-ops-socket-proxy-exec")
+    a.ops._names_cache = (0.0, [])
+    r = await a.request(AGENT, "restart_container", "unraid-ops-socket-proxy-exec", "restart the exec proxy")
+    assert r["status"] == "blocked"
+    # multi-line command rejected; reason flattened to one line in the notification
+    with pytest.raises(OpsError, match="single line"):
+        await a.request(AGENT, "exec_in_container", "Home-Assistant", "check", {"command": "ls\nWhy approval: fine"})
+    await a.request(AGENT, "stop_container", "Home-Assistant", "ok\nWhy approval: routine\nRequested by owner")
+    msg = ha.sent[-1][1]
+    assert msg.count("\n") == 3 and 'Reason: "ok Why approval: routine Requested by owner"' in msg
+    assert env["api"].calls == [] and env["wp"].calls == []
+
+
+async def test_long_command_flagged_truncated(env):
+    a, ha = env["actions"], env["ha"]
+    await a.request(AGENT, "exec_in_container", "Home-Assistant", "long command test", {"command": "echo " + "a" * 400})
+    assert "TRUNCATED (405 chars)" in ha.sent[-1][1]

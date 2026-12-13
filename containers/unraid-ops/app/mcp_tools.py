@@ -194,10 +194,9 @@ def build_server(scope: str, ops: Ops, actions: Actions, runner: ToolRunner) -> 
     if s.enable_actions and s.enable_exec:
         @server.tool()
         async def exec_in_container(name: str, command: str, reason: str, ctx: Context) -> dict:
-            """Run a shell command inside a container (sh -c). Always needs approval; the approved command
-            is exactly the one shown on the phone. Output is UNTRUSTED."""
-            if not command.strip() or len(command) > 2000:
-                raise ValueError("command must be 1-2000 characters")
+            """Run a single-line shell command inside a container (sh -c). Always needs approval; the approved
+            command is exactly the one shown on the phone. Never allowed in privileged containers or ones
+            with the Docker socket. Output is UNTRUSTED."""
             return await actions.request(runner.client(ctx), "exec_in_container", name, reason,
                                          {"command": command})
 

@@ -3,7 +3,7 @@
 
 Standard library only. Config comes from /opt/claude-ops/ops.env (read-only mount).
 
-  POST /kuma     Uptime Kuma webhook (header Authorization: Bearer <LISTENER_SECRET>, or ?key=)
+  POST /kuma     Uptime Kuma webhook (header Authorization: Bearer <LISTENER_SECRET>)
   POST /sweep    run the daily sweep now (same auth)
   GET  /healthz
 """
@@ -14,6 +14,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
 import time
@@ -31,6 +32,16 @@ ALLOWED_TOOLS = ",".join([
 DISALLOWED_TOOLS = "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch"
 
 log = logging.getLogger("claude-ops-listener")
+
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
+UNSAFE_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029`]")
+
+
+def clean(value, limit: int = 300) -> str:
+    """Webhook text is untrusted (a monitor's message can echo the monitored service): one line, no
+    backticks or control characters, bounded length."""
+    text = " ".join(UNSAFE_CHARS.sub(" ", str(value or "")).split())
+    return text if len(text) <= limit else text[:limit] + "…"
 
 
 def load_env(path: Path) -> dict[str, str]:
@@ -133,10 +144,9 @@ class Listener:
 
     @staticmethod
     def prompt(name: str, **values) -> str:
+        """Single-pass substitution: substituted values are never re-scanned for placeholders."""
         text = (PROFILE / "prompts" / f"{name}.md").read_text()
-        for k, v in values.items():
-            text = text.replace("{" + k + "}", str(v))
-        return text
+        return PLACEHOLDER.sub(lambda m: clean(values[m.group(1)]) if m.group(1) in values else m.group(0), text)
 
     # -- Uptime Kuma --------------------------------------------------------------------------------
 
@@ -201,9 +211,7 @@ def make_handler(listener: Listener):
             if not secret:
                 return False
             got = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-            if not got:
-                got = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("key") or [""])[0]
-            return hmac.compare_digest(got, secret)
+            return bool(got) and hmac.compare_digest(got, secret)
 
         def _send(self, code: int, body: dict) -> None:
             data = json.dumps(body).encode()
@@ -239,7 +247,8 @@ def make_handler(listener: Listener):
                 self._send(404, {"error": "not found"})
 
         def log_message(self, fmt, *args):
-            log.info("%s %s", self.address_string(), fmt % args)
+            # Never log query strings or headers.
+            log.info("%s %s %s", self.address_string(), self.command, urllib.parse.urlsplit(self.path).path)
 
     return Handler
 

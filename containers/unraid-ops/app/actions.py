@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 import time
 
@@ -31,6 +32,9 @@ TIERS = {
     "exec_in_container": "risky",
 }
 AUTO_TOOLS = ("restart_container", "start_container")
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
+MAX_REASON = 300
+MAX_SHOWN_COMMAND = 200
 APPROVAL_CHANNEL = "Unraid Ops approvals"
 REPORT_CHANNEL = "Unraid Ops reports"
 
@@ -114,16 +118,52 @@ class Actions:
             return "risky", f"over budget: {today} automatic actions in the last 24h"
         return "routine", "within budget"
 
+    async def target_hazard(self, tool: str, target: str) -> str | None:
+        """Inspect-based checks that policy.yaml can't override. Returns a reason to block, or None."""
+        try:
+            raw = await self.ops.proxy.inspect(target)
+        except BackendError as exc:
+            # exec is the dangerous one: fail closed. Lifecycle actions rely on the name checks.
+            return f"can't verify the target ({exc}), so exec is blocked" if tool == "exec_in_container" else None
+        host = raw.get("HostConfig") or {}
+        mode = host.get("NetworkMode") or ""
+        if mode.startswith("container:"):
+            ref = mode.split(":", 1)[1]
+            try:
+                owner = await self.ops.proxy.inspect(ref)
+                owner_name = (owner.get("Name") or "").lstrip("/")
+            except BackendError:
+                owner_name = ref
+            if self.policies.policy.is_forbidden(owner_name):
+                return f"{target} shares the network of {owner_name}"
+        if tool == "exec_in_container":
+            if host.get("Privileged"):
+                return f"{target} is privileged: exec would be root on the host"
+            for m in raw.get("Mounts") or []:
+                if "docker.sock" in (m.get("Source") or "") or "docker.sock" in (m.get("Destination") or ""):
+                    return f"{target} has the Docker socket mounted: exec would be root on the host"
+        return None
+
     # -- entry point from MCP ---------------------------------------------------------------------
 
     async def request(self, client: Client, tool: str, name: str, reason: str, extra: dict | None = None) -> dict:
-        if not reason or len(reason.strip()) < 5:
+        reason = " ".join(CONTROL_CHARS.sub(" ", reason or "").split())
+        if len(reason) < 5:
             raise OpsError("a reason (at least a short sentence) is required for every action")
+        if len(reason) > MAX_REASON:
+            raise OpsError(f"reason is too long (max {MAX_REASON} characters)")
+        command = (extra or {}).get("command")
+        if command is not None and (CONTROL_CHARS.search(command) or not command.strip() or len(command) > 2000):
+            raise OpsError("command must be a single line of 1-2000 characters without control characters")
         target = await self.ops.resolve(name)
-        args = {"name": target, "reason": reason.strip(), **(extra or {})}
+        args = {"name": target, "reason": reason, **(extra or {})}
         lock = self._locks.setdefault(target, asyncio.Lock())
         async with lock:  # serialize budget checks per container
             tier, why = self.evaluate(tool, target)
+            if tier != "forbidden":
+                hazard = await self.target_hazard(tool, target)
+                if hazard:
+                    tier, why = "forbidden", hazard
             if tier == "forbidden":
                 await self.audit.record(client=client.name, scope=client.scope, tool=tool, tier="forbidden",
                                         decision="blocked", target=target, args=args, error=why)
@@ -172,8 +212,15 @@ class Actions:
     async def _send_approval_notification(self, approval_id, nonce, client_name, tool, target, args, why) -> bool:
         if not (self.ha and self.ha.configured):
             return False
-        detail = f" `{args['command']}`" if tool == "exec_in_container" else ""
-        message = (f"{tool.replace('_', ' ')} '{target}'{detail}\nReason: {args['reason']}\n"
+        detail = ""
+        if tool == "exec_in_container":
+            cmd = args["command"]
+            shown = cmd if len(cmd) <= MAX_SHOWN_COMMAND else cmd[:MAX_SHOWN_COMMAND] + "…"
+            detail = f"\nCommand: {json.dumps(shown, ensure_ascii=False)}"
+            if shown != cmd:
+                detail += f"\n⚠ TRUNCATED ({len(cmd)} chars): open Details before approving"
+        message = (f"{tool.replace('_', ' ')} '{target}'{detail}\n"
+                   f"Reason: {json.dumps(args['reason'], ensure_ascii=False)}\n"
                    f"Why approval: {why}\nRequested by {client_name}.")
         data = {
             "tag": f"unraidops-{approval_id}", "channel": APPROVAL_CHANNEL, "importance": "high",

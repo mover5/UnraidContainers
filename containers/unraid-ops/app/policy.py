@@ -14,15 +14,20 @@ from pathlib import Path
 import yaml
 
 SCOPES = ("read", "operate", "ingest")
+# Always forbidden, whatever policy.yaml says.
+BUILTIN_FORBIDDEN = ("unraid-ops", "unraid-ops-socket-proxy", "unraid-ops-socket-proxy-exec", "Claude-Ops")
 
 DEFAULT_POLICY = """\
 # unraid-ops policy. Edit on the Unraid host only; it's re-read automatically when it changes.
 # Tokens are NOT here: manage them with  docker exec unraid-ops python -m app.tokens --help
 
 # Containers the agent may never act on (phase 2+). Reads are still allowed.
+# unraid-ops itself, its socket proxies and anything sharing its network are always forbidden in code;
+# this list can only add to that.
 forbidden_targets:
   - unraid-ops
   - unraid-ops-socket-proxy
+  - unraid-ops-socket-proxy-exec
   - Claude-Ops
 
 # Containers where even routine actions need approval (phase 2+). Use exact container names.
@@ -69,7 +74,7 @@ class Policy:
         return not self._has(self.logs_denied, container)
 
     def is_forbidden(self, container: str) -> bool:
-        return self._has(self.forbidden_targets, container)
+        return self._has(list(BUILTIN_FORBIDDEN) + self.forbidden_targets, container)
 
     def is_protected(self, container: str) -> bool:
         return self._has(self.protected, container)

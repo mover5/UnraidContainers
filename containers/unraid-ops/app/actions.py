@@ -64,7 +64,8 @@ def normalize_host_path(src: str) -> str:
     any pool /mnt/<pool>/X) onto /mnt/user/X. A pool root (/mnt/<pool>) becomes /mnt/user."""
     p = posixpath.normpath("/" + (src or "").lstrip("/"))
     parts = p.split("/")  # ['', 'mnt', pool, ...]
-    if len(parts) >= 3 and parts[1] == "mnt" and parts[2] not in ("user", "remotes", "addons", "rootshare"):
+    if len(parts) >= 3 and parts[1] == "mnt" and parts[2] not in ("user", "remotes", "addons", "rootshare",
+                                                                   "disks"):
         p = "/".join(["", "mnt", "user", *parts[3:]])
     return p.rstrip("/") or "/"
 
@@ -100,6 +101,12 @@ def exec_hazard(raw: dict) -> str | None:
         # The mount is, or is inside, a sensitive path -- or it's an ancestor that contains one (/mnt, /mnt/user).
         if any(_under(src, root) or _under(root, src) for root in SENSITIVE_HOST_PATHS):
             return f"it mounts the host path {raw_src}"
+        # Under /mnt, allow only a share (/mnt/user/<share>[/...]) or a remote mount (/mnt/remotes/<name>[/...]).
+        # Everything else -- /mnt/rootshare, /mnt/addons, /mnt/disks, unknown views -- is refused.
+        parts = src.split("/")
+        if len(parts) >= 2 and parts[1] == "mnt" and not (
+                len(parts) >= 4 and parts[2] in ("user", "remotes") and parts[3]):
+            return f"it mounts {raw_src} (only /mnt/user/<share> and /mnt/remotes/<name> are allowed)"
     return None
 MAX_REASON = 300
 MAX_SHOWN_COMMAND = 200

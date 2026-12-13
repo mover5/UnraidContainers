@@ -40,7 +40,8 @@ run.py → app/web.py            Starlette: dashboard, /mcp/read + /mcp/operate 
   also blocks containers sharing a forbidden container's network namespace. Exec is allowlist-only
   (`policy.exec_allowed`, default empty); behind that, it blocks anything that could reach the host (`exec_hazard`: privileged, host namespaces, dangerous caps, devices, sockets, system paths; fails
   closed if the target can't be inspected). Mount sources are normalized (`normalize_host_path`: `..`, and
-  /mnt/cache|diskN|user0|<pool>/X → /mnt/user/X) and blocked when at, inside or *above* a sensitive path. Exec
+  /mnt/cache|diskN|user0|<pool>/X → /mnt/user/X) and blocked when at, inside or *above* a sensitive path; under /mnt only /mnt/user/<share> and
+  /mnt/remotes/<name> are allowed (rootshare, addons, disks, unknown views are refused). Exec
   is also blocked when any other container joins the target's network/PID/IPC namespace (checks every
   container; fails closed). Host symlinks can't be resolved from here: exec_allowed is the primary control. `decide()` re-runs these checks and compares the container ID
   frozen at request time before executing.

@@ -178,6 +178,9 @@ async def test_long_command_flagged_truncated(env):
     ({}, [{"Source": "/mnt/cache/appdata/unraid-ops", "Destination": "/c"}], "/mnt/cache/appdata/unraid-ops"),
     ({}, [{"Source": "/mnt/disk1/appdata", "Destination": "/c"}], "/mnt/disk1/appdata"),
     ({}, [{"Source": "/mnt/user/media/../appdata/claude-ops", "Destination": "/c"}], "claude-ops"),
+    ({}, [{"Source": "/mnt/rootshare/user/appdata", "Destination": "/c"}], "/mnt/rootshare"),
+    ({}, [{"Source": "/mnt/addons/x", "Destination": "/c"}], "only /mnt/user"),
+    ({}, [{"Source": "/mnt/disks/usb1", "Destination": "/c"}], "only /mnt/user"),
 ])
 async def test_exec_hazards(env, hostcfg, mounts, needle):
     a = env["actions"]

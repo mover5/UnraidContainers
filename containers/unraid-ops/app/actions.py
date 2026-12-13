@@ -10,13 +10,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import posixpath
 import re
 import secrets
 import time
 import unicodedata
 
 from .audit import Audit
-from .backends import BackendError
+from .backends import BackendError, NotFound
 from .config import Settings
 from .db import Database, iso
 from .ha import HomeAssistant
@@ -35,9 +36,12 @@ TIERS = {
 AUTO_TOOLS = ("restart_container", "start_container")
 CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 HIDDEN_CATEGORIES = {"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"}  # control, format (bidi/zero-width), separators
+# Compared after normalize_host_path (so /mnt/cache/..., /mnt/disk1/... are covered via /mnt/user/...).
+# Symlinks on the host can't be resolved from inside the container; exec_allowed is the primary control.
 SENSITIVE_HOST_PATHS = ("/var", "/run", "/proc", "/sys", "/dev", "/boot", "/etc", "/root", "/usr", "/lib",
-                        "/lib64", "/bin", "/sbin", "/opt", "/home", "/mnt/user/system", "/mnt/cache/system",
-                        "/mnt/user/appdata/unraid-ops", "/mnt/user/appdata/claude-ops")
+                        "/lib64", "/bin", "/sbin", "/opt", "/home", "/mnt/user/system",
+                        "/mnt/user/appdata/unraid-ops", "/mnt/user/appdata/claude-ops",
+                        "/mnt/user/appdata/claude-worker", "/mnt/user/appdata/unraid-ops-socket-proxy")
 DANGEROUS_CAPS = {"ALL", "SYS_ADMIN", "SYS_MODULE", "SYS_PTRACE", "SYS_RAWIO", "DAC_READ_SEARCH", "DAC_OVERRIDE",
                   "NET_ADMIN", "BPF", "PERFMON", "SYS_CHROOT", "SETFCAP", "SYS_BOOT", "SYS_TIME", "MKNOD",
                   "SYSLOG", "MAC_ADMIN", "MAC_OVERRIDE", "LINUX_IMMUTABLE"}
@@ -53,6 +57,16 @@ def strip_hidden(text: str) -> str:
 
 def _under(path: str, root: str) -> bool:
     return path == root or path.startswith(root + "/")
+
+
+def normalize_host_path(src: str) -> str:
+    """Collapse `..`/`//` and map Unraid's other views of a share (/mnt/cache/X, /mnt/diskN/X, /mnt/user0/X,
+    any pool /mnt/<pool>/X) onto /mnt/user/X. A pool root (/mnt/<pool>) becomes /mnt/user."""
+    p = posixpath.normpath("/" + (src or "").lstrip("/"))
+    parts = p.split("/")  # ['', 'mnt', pool, ...]
+    if len(parts) >= 3 and parts[1] == "mnt" and parts[2] not in ("user", "remotes", "addons", "rootshare"):
+        p = "/".join(["", "mnt", "user", *parts[3:]])
+    return p.rstrip("/") or "/"
 
 
 def exec_hazard(raw: dict) -> str | None:
@@ -76,12 +90,16 @@ def exec_hazard(raw: dict) -> str | None:
     if host.get("Devices") or host.get("DeviceRequests") or host.get("DeviceCgroupRules"):
         return "it has host devices passed through"
     for m in raw.get("Mounts") or []:
-        src = (m.get("Source") or "").rstrip("/") or "/"
+        if m.get("Type") == "volume":
+            continue  # named Docker volumes live under /var/lib/docker but expose only themselves
+        raw_src = m.get("Source") or ""
+        src = normalize_host_path(raw_src)
         dst = m.get("Destination") or ""
         if src == "/" or ".sock" in src or ".sock" in dst or "docker" in src.rsplit("/", 1)[-1]:
-            return f"it mounts {src}"
-        if any(_under(src, root) for root in SENSITIVE_HOST_PATHS):
-            return f"it mounts the host path {src}"
+            return f"it mounts {raw_src}"
+        # The mount is, or is inside, a sensitive path -- or it's an ancestor that contains one (/mnt, /mnt/user).
+        if any(_under(src, root) or _under(root, src) for root in SENSITIVE_HOST_PATHS):
+            return f"it mounts the host path {raw_src}"
     return None
 MAX_REASON = 300
 MAX_SHOWN_COMMAND = 200
@@ -199,9 +217,34 @@ class Actions:
                         why = "it shares the network of a host-networked container"
                 except BackendError:
                     why = "it shares another container's network, which can't be inspected"
+            if not why:
+                why = await self._namespace_dependents(target, container_id)
             if why:
                 return f"exec into {target} could reach the host: {why}", container_id
         return None, container_id
+
+    async def _namespace_dependents(self, target: str, container_id: str | None) -> str | None:
+        """Other containers joined to the target's network/PID/IPC namespace would be reachable from an exec
+        in it. Block if any exist; fail closed if they can't all be checked."""
+        refs = {target, f"/{target}"}
+        if container_id:
+            refs |= {container_id, container_id[:12]}
+        try:
+            others = [c["name"] for c in await self.ops.proxy.list_containers() if c["name"] != target]
+        except BackendError as exc:
+            return f"can't list containers to check shared namespaces ({exc})"
+        for name in others:
+            try:
+                host = (await self.ops.proxy.inspect(name)).get("HostConfig") or {}
+            except NotFound:
+                continue
+            except BackendError as exc:
+                return f"can't inspect {name} to check shared namespaces ({exc})"
+            for key in ("NetworkMode", "PidMode", "IpcMode"):
+                mode = host.get(key) or ""
+                if mode.startswith("container:") and mode.split(":", 1)[1] in refs:
+                    return f"{name} shares its {key.removesuffix('Mode').lower()} namespace"
+        return None
 
     # -- entry point from MCP ---------------------------------------------------------------------
 

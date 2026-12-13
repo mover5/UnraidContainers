@@ -39,7 +39,10 @@ run.py → app/web.py            Starlette: dashboard, /mcp/read + /mcp/operate 
 - Built-in forbidden targets (`policy.BUILTIN_FORBIDDEN`) can't be removed via policy.yaml. `Actions.target_hazard`
   also blocks containers sharing a forbidden container's network namespace. Exec is allowlist-only
   (`policy.exec_allowed`, default empty); behind that, it blocks anything that could reach the host (`exec_hazard`: privileged, host namespaces, dangerous caps, devices, sockets, system paths; fails
-  closed if the target can't be inspected). `decide()` re-runs these checks and compares the container ID
+  closed if the target can't be inspected). Mount sources are normalized (`normalize_host_path`: `..`, and
+  /mnt/cache|diskN|user0|<pool>/X → /mnt/user/X) and blocked when at, inside or *above* a sensitive path. Exec
+  is also blocked when any other container joins the target's network/PID/IPC namespace (checks every
+  container; fails closed). Host symlinks can't be resolved from here: exec_allowed is the primary control. `decide()` re-runs these checks and compares the container ID
   frozen at request time before executing.
 - Text shown in approval notifications is one line per field: reasons are flattened, commands with control
   characters are rejected (Unicode Cc/Cf/Zl/Zp too, e.g. bidi overrides), commands are shown ASCII-escaped,

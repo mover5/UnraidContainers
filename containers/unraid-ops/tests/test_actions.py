@@ -2,6 +2,8 @@ import time
 
 import pytest
 
+from app.backends import BackendError
+
 from app.actions import Actions
 from app.audit import Audit
 from app.config import Settings
@@ -171,6 +173,11 @@ async def test_long_command_flagged_truncated(env):
     ({}, [{"Source": "/etc/ssl", "Destination": "/ssl"}], "/etc/ssl"),
     ({}, [{"Source": "/", "Destination": "/host"}], "mounts /"),
     ({}, [{"Source": "/tmp/x.sock", "Destination": "/x.sock"}], "x.sock"),
+    ({}, [{"Source": "/mnt/user", "Destination": "/data"}], "/mnt/user"),
+    ({}, [{"Source": "/mnt", "Destination": "/data"}], "/mnt"),
+    ({}, [{"Source": "/mnt/cache/appdata/unraid-ops", "Destination": "/c"}], "/mnt/cache/appdata/unraid-ops"),
+    ({}, [{"Source": "/mnt/disk1/appdata", "Destination": "/c"}], "/mnt/disk1/appdata"),
+    ({}, [{"Source": "/mnt/user/media/../appdata/claude-ops", "Destination": "/c"}], "claude-ops"),
 ])
 async def test_exec_hazards(env, hostcfg, mounts, needle):
     a = env["actions"]
@@ -208,6 +215,43 @@ async def test_exec_shared_network_with_host_networked(env):
     a.ops.proxy.inspect = inspect
     r = await a.request(AGENT, "exec_in_container", "deluge", "shared netns test", {"command": "id"})
     assert r["status"] == "blocked" and "host-networked" in r["reason"]
+
+
+async def test_exec_ok_with_media_mount(env):
+    a = env["actions"]
+    real = a.ops.proxy.inspect
+
+    async def inspect(name):
+        raw = await real(name)
+        if name == "gluetun":
+            raw["Mounts"] = [{"Type": "bind", "Source": "/mnt/user/media", "Destination": "/media"},
+                             {"Type": "volume", "Source": "/var/lib/docker/volumes/x/_data", "Destination": "/v"}]
+        return raw
+    a.ops.proxy.inspect = inspect
+    r = await a.request(AGENT, "exec_in_container", "gluetun", "media mount is fine", {"command": "id"})
+    assert r["status"] == "pending_approval"
+
+
+async def test_exec_blocked_when_others_join_target_namespace(env):
+    a = env["actions"]
+    real = a.ops.proxy.inspect
+
+    async def inspect(name):
+        raw = await real(name)
+        if name == "deluge":
+            raw["HostConfig"] = {"NetworkMode": "container:gluetun"}
+        return raw
+    a.ops.proxy.inspect = inspect
+    r = await a.request(AGENT, "exec_in_container", "gluetun", "deluge rides on gluetun", {"command": "id"})
+    assert r["status"] == "blocked" and "deluge shares its network namespace" in r["reason"]
+
+    async def broken(name):
+        if name == "deluge":
+            raise BackendError("proxy down")
+        return await real(name)
+    a.ops.proxy.inspect = broken
+    r = await a.request(AGENT, "exec_in_container", "gluetun", "fail closed check", {"command": "id"})
+    assert r["status"] == "blocked" and "can't inspect deluge" in r["reason"]
 
 
 async def test_hidden_unicode_rejected(env):

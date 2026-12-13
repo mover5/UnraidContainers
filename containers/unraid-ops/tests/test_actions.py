@@ -136,7 +136,7 @@ async def test_hazards_and_spoofing(env):
     assert r["status"] == "blocked" and "shares the network of unraid-ops" in r["reason"]
     # exec into a container with the docker socket -> forbidden
     r = await a.request(AGENT, "exec_in_container", "gluetun", "look around", {"command": "id"})
-    assert r["status"] == "blocked" and "Docker socket" in r["reason"]
+    assert r["status"] == "blocked" and "docker.sock" in r["reason"]
     # built-in forbidden name, even if policy.yaml is emptied
     env["settings"].policy_path.write_text("forbidden_targets: []\n")
     proxy.names.append("unraid-ops-socket-proxy-exec")
@@ -156,3 +156,52 @@ async def test_long_command_flagged_truncated(env):
     a, ha = env["actions"], env["ha"]
     await a.request(AGENT, "exec_in_container", "Home-Assistant", "long command test", {"command": "echo " + "a" * 400})
     assert "TRUNCATED (405 chars)" in ha.sent[-1][1]
+
+
+@pytest.mark.parametrize("hostcfg,mounts,needle", [
+    ({"PidMode": "host"}, [], "PidMode=host"),
+    ({"NetworkMode": "host"}, [], "NetworkMode=host"),
+    ({"CapAdd": ["SYS_ADMIN"]}, [], "SYS_ADMIN"),
+    ({"Devices": [{"PathOnHost": "/dev/dri"}]}, [], "devices"),
+    ({}, [{"Source": "/var/run", "Destination": "/hostrun"}], "/var/run"),
+    ({}, [{"Source": "/", "Destination": "/host"}], "host path /"),
+    ({}, [{"Source": "/tmp/x.sock", "Destination": "/x.sock"}], "socket"),
+])
+async def test_exec_hazards(env, hostcfg, mounts, needle):
+    a = env["actions"]
+    real = a.ops.proxy.inspect
+
+    async def inspect(name):
+        raw = await real(name)
+        raw["HostConfig"], raw["Mounts"] = hostcfg, mounts
+        return raw
+    a.ops.proxy.inspect = inspect
+    r = await a.request(AGENT, "exec_in_container", "gluetun", "check something", {"command": "id"})
+    assert r["status"] == "blocked" and needle in r["reason"]
+
+
+async def test_hidden_unicode_rejected(env):
+    with pytest.raises(OpsError, match="invisible"):
+        await env["actions"].request(AGENT, "exec_in_container", "gluetun", "rtl test",
+                                     {"command": "echo safe‮;rm -rf /"})
+
+
+async def test_recheck_at_execution(env):
+    a = env["actions"]
+    real = a.ops.proxy.inspect
+    ids = {"gluetun": "aaaaaaaaaaaa1111"}
+
+    async def inspect(name):
+        raw = await real(name)
+        raw["Id"] = ids.get(name, name)
+        return raw
+    a.ops.proxy.inspect = inspect
+    r = await a.request(AGENT, "stop_container", "gluetun", "stop it please")
+    ids["gluetun"] = "bbbbbbbbbbbb2222"           # container recreated before approval
+    res = await a.decide(r["approval_id"], approve=True, by="cli")
+    assert res["status"] == "failed" and "not the same container" in res["error"]
+    r = await a.request(AGENT, "stop_container", "gluetun", "stop it again")
+    env["settings"].policy_path.write_text("forbidden_targets: [gluetun]\n")   # policy tightened meanwhile
+    res = await a.decide(r["approval_id"], approve=True, by="cli")
+    assert res["status"] == "failed" and "forbidden" in res["error"]
+    assert env["api"].calls == []

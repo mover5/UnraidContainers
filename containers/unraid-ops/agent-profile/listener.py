@@ -18,6 +18,7 @@ import re
 import subprocess
 import threading
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 import uuid
@@ -34,13 +35,14 @@ DISALLOWED_TOOLS = "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch"
 log = logging.getLogger("claude-ops-listener")
 
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
-UNSAFE_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029`]")
+UNSAFE_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029`<>]")
 
 
 def clean(value, limit: int = 300) -> str:
     """Webhook text is untrusted (a monitor's message can echo the monitored service): one line, no
-    backticks or control characters, bounded length."""
-    text = " ".join(UNSAFE_CHARS.sub(" ", str(value or "")).split())
+    backticks, angle brackets (can't forge the untrusted-data delimiter), control/format chars, bounded."""
+    raw = "".join(" " if unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") else ch for ch in str(value or ""))
+    text = " ".join(UNSAFE_CHARS.sub(" ", raw).split())
     return text if len(text) <= limit else text[:limit] + "…"
 
 

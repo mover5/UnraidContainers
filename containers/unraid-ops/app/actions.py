@@ -13,6 +13,7 @@ import logging
 import re
 import secrets
 import time
+import unicodedata
 
 from .audit import Audit
 from .backends import BackendError
@@ -33,6 +34,42 @@ TIERS = {
 }
 AUTO_TOOLS = ("restart_container", "start_container")
 CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
+HIDDEN_CATEGORIES = {"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"}  # control, format (bidi/zero-width), separators
+SENSITIVE_HOST_PATHS = ("/", "/var", "/var/run", "/run", "/proc", "/sys", "/dev", "/boot", "/etc", "/root",
+                        "/usr", "/lib", "/var/lib/docker")
+DANGEROUS_CAPS = {"ALL", "CAP_ALL", "SYS_ADMIN", "CAP_SYS_ADMIN", "SYS_MODULE", "CAP_SYS_MODULE", "SYS_PTRACE",
+                  "CAP_SYS_PTRACE", "SYS_RAWIO", "CAP_SYS_RAWIO", "DAC_READ_SEARCH", "CAP_DAC_READ_SEARCH"}
+
+
+def has_hidden_chars(text: str) -> bool:
+    return any(unicodedata.category(ch) in HIDDEN_CATEGORIES for ch in text)
+
+
+def strip_hidden(text: str) -> str:
+    return "".join(" " if unicodedata.category(ch) in HIDDEN_CATEGORIES else ch for ch in text)
+
+
+def exec_hazard(raw: dict) -> str | None:
+    """Exec into this container would reach the host (root, namespaces, devices, sockets, system paths)."""
+    host = raw.get("HostConfig") or {}
+    if host.get("Privileged"):
+        return "it is privileged"
+    for key in ("PidMode", "IpcMode", "UsernsMode", "NetworkMode", "UTSMode"):
+        if (host.get(key) or "") == "host":
+            return f"{key}=host"
+    caps = {c.upper() for c in host.get("CapAdd") or []}
+    if caps & DANGEROUS_CAPS:
+        return f"it has {', '.join(sorted(caps & DANGEROUS_CAPS))}"
+    if host.get("Devices"):
+        return "it has host devices passed through"
+    for m in raw.get("Mounts") or []:
+        src = (m.get("Source") or "").rstrip("/") or "/"
+        dst = m.get("Destination") or ""
+        if ".sock" in src or ".sock" in dst or "docker" in src.split("/")[-1:]:
+            return f"it mounts a socket ({src})"
+        if src in SENSITIVE_HOST_PATHS or src.startswith(("/var/lib/docker", "/proc/", "/sys/", "/dev/", "/boot/")):
+            return f"it mounts the host path {src}"
+    return None
 MAX_REASON = 300
 MAX_SHOWN_COMMAND = 200
 APPROVAL_CHANNEL = "Unraid Ops approvals"
@@ -118,15 +155,16 @@ class Actions:
             return "risky", f"over budget: {today} automatic actions in the last 24h"
         return "routine", "within budget"
 
-    async def target_hazard(self, tool: str, target: str) -> str | None:
-        """Inspect-based checks that policy.yaml can't override. Returns a reason to block, or None."""
+    async def target_hazard(self, tool: str, target: str) -> tuple[str | None, str | None]:
+        """Inspect-based checks that policy.yaml can't override. -> (reason to block or None, container id)."""
         try:
             raw = await self.ops.proxy.inspect(target)
         except BackendError as exc:
             # exec is the dangerous one: fail closed. Lifecycle actions rely on the name checks.
-            return f"can't verify the target ({exc}), so exec is blocked" if tool == "exec_in_container" else None
-        host = raw.get("HostConfig") or {}
-        mode = host.get("NetworkMode") or ""
+            return (f"can't verify the target ({exc}), so exec is blocked" if tool == "exec_in_container"
+                    else None), None
+        container_id = raw.get("Id")
+        mode = (raw.get("HostConfig") or {}).get("NetworkMode") or ""
         if mode.startswith("container:"):
             ref = mode.split(":", 1)[1]
             try:
@@ -135,35 +173,36 @@ class Actions:
             except BackendError:
                 owner_name = ref
             if self.policies.policy.is_forbidden(owner_name):
-                return f"{target} shares the network of {owner_name}"
+                return f"{target} shares the network of {owner_name}", container_id
         if tool == "exec_in_container":
-            if host.get("Privileged"):
-                return f"{target} is privileged: exec would be root on the host"
-            for m in raw.get("Mounts") or []:
-                if "docker.sock" in (m.get("Source") or "") or "docker.sock" in (m.get("Destination") or ""):
-                    return f"{target} has the Docker socket mounted: exec would be root on the host"
-        return None
+            why = exec_hazard(raw)
+            if why:
+                return f"exec into {target} would reach the host: {why}", container_id
+        return None, container_id
 
     # -- entry point from MCP ---------------------------------------------------------------------
 
     async def request(self, client: Client, tool: str, name: str, reason: str, extra: dict | None = None) -> dict:
-        reason = " ".join(CONTROL_CHARS.sub(" ", reason or "").split())
+        reason = " ".join(strip_hidden(CONTROL_CHARS.sub(" ", reason or "")).split())
         if len(reason) < 5:
             raise OpsError("a reason (at least a short sentence) is required for every action")
         if len(reason) > MAX_REASON:
             raise OpsError(f"reason is too long (max {MAX_REASON} characters)")
         command = (extra or {}).get("command")
-        if command is not None and (CONTROL_CHARS.search(command) or not command.strip() or len(command) > 2000):
-            raise OpsError("command must be a single line of 1-2000 characters without control characters")
+        if command is not None and (has_hidden_chars(command) or not command.strip() or len(command) > 2000):
+            raise OpsError("command must be a single line of 1-2000 characters without control, format or "
+                           "invisible characters")
         target = await self.ops.resolve(name)
         args = {"name": target, "reason": reason, **(extra or {})}
         lock = self._locks.setdefault(target, asyncio.Lock())
         async with lock:  # serialize budget checks per container
             tier, why = self.evaluate(tool, target)
             if tier != "forbidden":
-                hazard = await self.target_hazard(tool, target)
+                hazard, container_id = await self.target_hazard(tool, target)
                 if hazard:
                     tier, why = "forbidden", hazard
+                elif container_id:
+                    args["container_id"] = container_id[:12]
             if tier == "forbidden":
                 await self.audit.record(client=client.name, scope=client.scope, tool=tool, tier="forbidden",
                                         decision="blocked", target=target, args=args, error=why)
@@ -216,7 +255,7 @@ class Actions:
         if tool == "exec_in_container":
             cmd = args["command"]
             shown = cmd if len(cmd) <= MAX_SHOWN_COMMAND else cmd[:MAX_SHOWN_COMMAND] + "…"
-            detail = f"\nCommand: {json.dumps(shown, ensure_ascii=False)}"
+            detail = f"\nCommand: {json.dumps(shown, ensure_ascii=True)}"
             if shown != cmd:
                 detail += f"\n⚠ TRUNCATED ({len(cmd)} chars): open Details before approving"
         message = (f"{tool.replace('_', ' ')} '{target}'{detail}\n"
@@ -285,6 +324,7 @@ class Actions:
             return {"status": "denied"}
         t0 = time.monotonic()
         try:
+            await self._recheck(tool, target, args)
             result, backend = await self._execute(tool, target, args)
             status, error = "executed", None
         except (BackendError, OpsError, KeyError) as exc:
@@ -303,6 +343,18 @@ class Actions:
             except Exception as exc:
                 log.warning("result notification failed: %s", exc)
         return {"status": status, "result": result, "error": error}
+
+    async def _recheck(self, tool: str, target: str, args: dict) -> None:
+        """Just before running an approved action: same rules as at request time, same container."""
+        if self.policies.policy.is_forbidden(target):
+            raise OpsError(f"{target} became a forbidden target after the request")
+        hazard, container_id = await self.target_hazard(tool, target)
+        if hazard:
+            raise OpsError(f"blocked at execution: {hazard}")
+        expected = args.get("container_id")
+        if expected and (not container_id or container_id[:12] != expected):
+            raise OpsError(f"{target} is not the same container as when approval was requested "
+                           f"({expected} -> {(container_id or 'unknown')[:12]}); request again")
 
     def get_approval(self, approval_id: str) -> dict:
         row = self.db.one("SELECT * FROM approvals WHERE id = ?", (approval_id,))

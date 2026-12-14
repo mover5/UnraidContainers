@@ -1,0 +1,25 @@
+:root { --bg:#0f1115; --panel:#171a21; --fg:#d8dee9; --dim:#7b8496; --line:#262b36; --acc:#7aa2f7; --bad:#f7768e; --warn:#e0af68; --ok:#9ece6a; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+header { display:flex; flex-wrap:wrap; gap:16px; align-items:center; padding:10px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
+.brand { font-weight:700; color:var(--fg); text-decoration:none; }
+nav a { color:var(--dim); margin-right:14px; text-decoration:none; } nav a:hover { color:var(--fg); }
+.chips { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; }
+.chip { font-size:12px; padding:2px 8px; border-radius:10px; border:1px solid var(--line); color:var(--dim); }
+.chip.on { color:var(--ok); border-color:#3b4d2a; } .chip.warn { color:var(--warn); border-color:#5a4a2a; }
+main { padding:16px 20px; max-width:1500px; }
+h2 small, h3 small { color:var(--dim); font-weight:400; font-size:13px; margin-left:6px; }
+table { width:100%; border-collapse:collapse; margin:6px 0 18px; }
+th, td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { color:var(--dim); font-weight:500; font-size:12px; }
+tr.bad td { color:var(--bad); } tr.warn td { color:var(--warn); } tr.dim td { color:var(--dim); }
+a { color:var(--acc); } .ext { text-decoration:none; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:12px; } .small { font-size:12px; }
+pre { background:var(--panel); padding:10px; border:1px solid var(--line); overflow:auto; white-space:pre-wrap; font-size:12px; }
+.alert { padding:10px 14px; border:1px solid var(--bad); color:var(--bad); margin-bottom:14px; border-radius:4px; }
+.note { color:var(--dim); } .bad { color:var(--bad); }
+.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap:20px; }
+dl { display:grid; grid-template-columns: 160px 1fr; gap:4px 12px; } dt { color:var(--dim); } dd { margin:0; }
+.filters { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+input, select, button { background:var(--panel); color:var(--fg); border:1px solid var(--line); padding:5px 8px; border-radius:4px; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; }

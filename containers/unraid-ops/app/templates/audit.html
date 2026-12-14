@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Audit log</h2>
+<form class="filters">
+  <input name="client" placeholder="client" value="{{ q.get('client', '') }}">
+  <input name="tool" placeholder="tool" value="{{ q.get('tool', '') }}">
+  <input name="target" placeholder="container" value="{{ q.get('target', '') }}">
+  <select name="decision">
+    {% for d in ['', 'auto', 'pending_approval', 'approved', 'denied', 'expired', 'blocked', 'error'] %}
+    <option value="{{ d }}" {{ 'selected' if q.get('decision', '') == d }}>{{ d or 'any decision' }}</option>{% endfor %}
+  </select>
+  <input name="since" placeholder="7d" value="{{ q.get('since', '7d') }}" size="5">
+  <button>Filter</button>
+</form>
+{% include "_audit_table.html" %}
+{% endblock %}

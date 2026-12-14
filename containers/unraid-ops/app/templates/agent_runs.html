@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Agent runs</h2>
+<p class="note">Sessions reported by Claude-Ops (hooks and the incident/sweep listener).</p>
+<table>
+  <tr><th>Started</th><th>Session</th><th>Client</th><th>Trigger</th><th>Tool calls</th><th>Outcome</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td>{{ iso(r.started) }}</td><td><a class="mono" href="/agent/{{ r.session_id }}">{{ r.session_id[:8] }}</a></td>
+    <td>{{ r.client }}</td><td>{{ r.trigger_ or 'interactive' }}</td><td>{{ r.tools or 0 }}</td>
+    <td class="small">{{ (r.outcome or '')[:200] }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

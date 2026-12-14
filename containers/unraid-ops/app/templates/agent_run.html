@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Agent session <span class="mono">{{ sid }}</span></h2>
+<table>
+  <tr><th>Time</th><th>Event</th><th>Tool</th><th>Summary</th></tr>
+  {% for r in rows %}<tr><td>{{ iso(r.ts) }}</td><td>{{ r.event }}</td><td>{{ r.tool or '' }}</td><td class="mono small">{{ r.summary or '' }}</td></tr>{% endfor %}
+</table>
+<h3>Audit entries during this session</h3>
+<table>
+  <tr><th>Time</th><th>Client</th><th>Tool</th><th>Container</th><th>Decision</th><th>Error</th></tr>
+  {% for r in audit %}<tr><td>{{ iso(r.ts) }}</td><td>{{ r.client }}</td><td>{{ r.tool }}</td><td>{{ r.target or '' }}</td><td>{{ r.decision }}</td><td>{{ r.error or '' }}</td></tr>{% endfor %}
+</table>
+{% endblock %}

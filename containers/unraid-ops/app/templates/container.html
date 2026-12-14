@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>{{ c.name }} <small class="mono">{{ c.image }}</small></h2>
+<div class="grid">
+  <section>
+    <h3>State</h3>
+    <dl>
+      <dt>Status</dt><dd>{{ c.state.status }}{% if c.state.exit_code %} (exit {{ c.state.exit_code }}){% endif %}</dd>
+      <dt>Started</dt><dd>{{ c.state.started_at }}</dd>
+      <dt>Restarts</dt><dd>{{ c.state.restart_count }}</dd>
+      <dt>OOM killed</dt><dd>{{ c.state.oom_killed }}</dd>
+      <dt>Network</dt><dd>{{ c.network_mode }} {{ c.networks|join(', ') }}</dd>
+      <dt>Restart policy</dt><dd>{{ c.restart_policy }}</dd>
+      <dt>Privileged</dt><dd>{{ c.privileged }}</dd>
+    </dl>
+    {% if c.state.health %}
+    <h3>Health: {{ c.state.health.status }}</h3>
+    {% for h in c.state.health.last_checks %}<pre>{{ h.end }} exit={{ h.exit_code }}
+{{ h.output }}</pre>{% endfor %}
+    {% endif %}
+  </section>
+  <section>
+    <h3>Mounts</h3>
+    <table>{% for m in c.mounts %}<tr><td class="mono">{{ m.source }}</td><td class="mono">{{ m.destination }}</td><td>{{ 'rw' if m.rw else 'ro' }}</td></tr>{% endfor %}</table>
+    <h3>Recent events</h3>
+    <table>{% for e in c.recent_events %}<tr><td>{{ e.time }}</td><td>{{ e.action }}</td><td>{{ e.exit_code if e.exit_code is not none else '' }}</td></tr>{% endfor %}</table>
+  </section>
+</div>
+<p class="note">Environment variables and logs are only available to authenticated MCP clients, not on this page.</p>
+<section>
+  <h3>Audit for this container (30 days)</h3>
+  {% set rows = audit %}{% include "_audit_table.html" %}
+</section>
+{% endblock %}

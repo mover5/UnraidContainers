@@ -1,0 +1,19 @@
+name: Build unraid-ops
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "containers/unraid-ops/**"
+  pull_request:
+    paths:
+      - "containers/unraid-ops/**"
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-container.yml
+    with:
+      container_name: unraid-ops
+    permissions:
+      contents: read
+      packages: write

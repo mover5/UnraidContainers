@@ -1,0 +1,44 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__unraid-ops",
+      "mcp__uptime-kuma__getMonitor",
+      "mcp__uptime-kuma__getMonitorSummary",
+      "mcp__uptime-kuma__listMonitors",
+      "mcp__uptime-kuma__listHeartbeats",
+      "Read(/opt/claude-kb/**)",
+      "Read(/home/claude/ops/**)"
+    ],
+    "ask": ["Bash", "Write", "Edit", "WebFetch", "WebSearch"],
+    "deny": [
+      "Read(/opt/claude-ops/ops.env)",
+      "Read(/etc/claude-code/**)",
+      "Edit(/home/claude/.startup-script.sh)",
+      "Write(/home/claude/.startup-script.sh)",
+      "Edit(/home/claude/.claude/**)",
+      "Write(/home/claude/.claude/**)",
+      "Bash(sudo:*)",
+      "Bash(docker:*)",
+      "mcp__claude_ai_Gmail",
+      "mcp__claude_ai_Google_Calendar",
+      "mcp__claude_ai_Google_Drive",
+      "mcp__claude_ai_Google_Docs",
+      "mcp__claude_ai_Google_Sheets",
+      "mcp__claude_ai_Claude_Docs",
+      "mcp__claude_ai_Kiwi_com",
+      "mcp__claude_ai_Mermaid_Chart",
+      "mcp__claude_ai_Context7"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "env": {
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false"
+  },
+  "allowManagedHooksOnly": true,
+  "hooks": {
+    "SessionStart": [{"hooks": [{"type": "command", "command": "python3 /opt/claude-ops/hooks/ingest.py", "timeout": 5}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 /opt/claude-ops/hooks/ingest.py", "timeout": 5}]}],
+    "PostToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 /opt/claude-ops/hooks/ingest.py", "timeout": 5}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "python3 /opt/claude-ops/hooks/ingest.py", "timeout": 5}]}]
+  }
+}

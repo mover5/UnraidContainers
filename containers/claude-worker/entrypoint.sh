@@ -50,6 +50,16 @@ chown -R root:root "$SSH_HOST_KEY_DIR"
 chmod 600 "$SSH_HOST_KEY_DIR"/*_key
 chmod 644 "$SSH_HOST_KEY_DIR"/*.pub
 
+# ── Optional: no sudo for the claude user (e.g. the Claude-Ops agent) ──
+# Re-evaluated every start, so turning DISABLE_SUDO off later restores sudo.
+if [ "${DISABLE_SUDO:-0}" = "1" ]; then
+    rm -f /etc/sudoers.d/claude
+    echo "sudo for claude: DISABLED"
+else
+    echo 'claude ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/claude
+    chmod 440 /etc/sudoers.d/claude
+fi
+
 # ── Unlock account for SSH key auth (locked accounts reject all auth) ─
 usermod -p '*' claude
 

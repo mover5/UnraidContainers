@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Docker events since {{ data.since }}</h2>
+<form class="filters"><input name="since" value="{{ since }}" size="5"><button>Show</button></form>
+{% if data.restart_loops %}<div class="alert">Restart loop: {{ data.restart_loops|join(', ') }}</div>{% endif %}
+<table>
+  <tr><th>Time</th><th>Container</th><th>Event</th><th>Exit</th></tr>
+  {% for e in data.events %}
+  <tr class="{{ 'bad' if e.action in ('oom', 'health_status: unhealthy') or (e.action == 'die' and e.exit_code) else '' }}">
+    <td>{{ e.time }}</td><td><a href="/containers/{{ e.container }}">{{ e.container }}</a></td><td>{{ e.action }}</td><td>{{ e.exit_code if e.exit_code is not none else '' }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

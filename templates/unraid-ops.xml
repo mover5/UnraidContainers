@@ -54,7 +54,7 @@
 
   <Config Name="Allowed Hosts" Target="ALLOWED_HOSTS" Default="" Mode="" Description="Extra hostnames the dashboard may be opened by (IPs, localhost and unraid-ops always work)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Proxy watchdog seconds" Target="PROXY_WATCHDOG_SECONDS" Default="120" Mode="" Description="Exit (and get restarted into the proxy's current network) after this long without reaching the socket proxy. 0 = off." Type="Variable" Display="advanced" Required="false" Mask="false">120</Config>
-  <Config Name="Timezone" Target="TZ" Default="America/Chicago" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Timezone" Target="TZ" Default="America/Los_Angeles" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
 
   <!-- Volumes -->
   <Config Name="Config" Target="/config" Default="/mnt/user/appdata/unraid-ops" Mode="rw" Description="Database, policy.yaml, tokens.yaml. Never mount this into an agent container." Type="Path" Display="always" Required="true" Mask="false"/>

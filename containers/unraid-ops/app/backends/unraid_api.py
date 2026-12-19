@@ -100,8 +100,12 @@ class UnraidApi:
         out = []
         for c in data["docker"]["containers"]:
             names = c.get("names") or []
+            status = c.get("status", "")
+            health = next((("starting" if h == "health: starting" else h)
+                           for h in ("unhealthy", "healthy", "health: starting") if f"({h})" in status), None)
             out.append({
                 "name": names[0].lstrip("/") if names else c["id"],
+                "health": health,
                 "api_id": c["id"],
                 "image": c.get("image", ""),
                 "state": (c.get("state") or "").lower(),

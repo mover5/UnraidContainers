@@ -137,3 +137,24 @@ async def test_operate_restart_and_cli_approval(server):
         pending = (await h.get(server["url"] + "/internal/approvals?status=pending")).json()
         res = await h.post(server["url"] + f"/internal/approvals/{pending[0]['id']}/approve")
         assert res.json()["status"] == "executed"
+
+
+async def test_proxy_watchdog_exits_when_proxy_gone():
+    from app.web import proxy_watchdog
+
+    class P:
+        def __init__(self, answers):
+            self.answers = list(answers)
+
+        async def ping(self):
+            return self.answers.pop(0) if self.answers else False
+
+    lost = []
+    await asyncio.wait_for(proxy_watchdog(P([True, True]), 0.05, interval=0.01, on_lost=lambda: lost.append(1)), 2)
+    assert lost == [1]
+    # a proxy that keeps answering never triggers it
+    p = P([True] * 1000)
+    task = asyncio.create_task(proxy_watchdog(p, 0.05, interval=0.01, on_lost=lambda: lost.append(2)))
+    await asyncio.sleep(0.2)
+    task.cancel()
+    assert lost == [1]

@@ -3,13 +3,14 @@
   <Name>unraid-ops-socket-proxy</Name>
   <Repository>tecnativa/docker-socket-proxy:latest</Repository>
   <Registry>https://hub.docker.com/r/tecnativa/docker-socket-proxy</Registry>
-  <Network>container:unraid-ops</Network>
+  <Network>lcarsnet</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Overview>GET-only Docker API for unraid-ops. Shares unraid-ops' network and listens on 127.0.0.1 only, so no other container can reach it. Start unraid-ops first.</Overview>
+  <Overview>GET-only Docker API for unraid-ops, and the owner of unraid-ops' network: unraid-ops runs inside this container's network (Network: container:unraid-ops-socket-proxy). The Docker API listens on 127.0.0.1 only, so no other container can reach it; port 9393 and the lcarsnet name "unraid-ops" belong to the unraid-ops app. Start this first.</Overview>
   <Category>Tools:</Category>
-  <ExtraParams/>
+  <ExtraParams>--network-alias=unraid-ops --restart=unless-stopped</ExtraParams>
   <PostArgs/>
+  <Config Name="unraid-ops Web UI / MCP Port" Target="9393" Default="9393" Mode="tcp" Description="Served by unraid-ops (which shares this network): dashboard, /mcp/read, /mcp/operate, /api/ingest" Type="Port" Display="always" Required="true" Mask="false">9393</Config>
   <Config Name="Docker socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="" Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
   <Config Name="Bind" Target="BIND_CONFIG" Default="127.0.0.1:2375" Mode="" Description="Localhost only - do not change" Type="Variable" Display="always" Required="true" Mask="false">127.0.0.1:2375</Config>
   <Config Name="CONTAINERS" Target="CONTAINERS" Default="1" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false">1</Config>

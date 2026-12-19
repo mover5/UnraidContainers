@@ -3,26 +3,26 @@
   <Name>unraid-ops</Name>
   <Repository>ghcr.io/mover5/unraid-ops:latest</Repository>
   <Registry>https://ghcr.io/mover5/unraid-ops</Registry>
-  <Network>lcarsnet</Network>
+  <Network>container:unraid-ops-socket-proxy</Network>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/mover5/UnraidContainers/issues</Support>
   <Overview>
     MCP server that lets Claude agents read and (with approval) manage the Unraid Docker containers.
-    Uses the Unraid API where it can and a read-only docker-socket-proxy (which must share this
-    container's network) for the rest. Every call is audited; risky actions need approval on your
-    phone through Home Assistant. Dashboard on port 9393 (read-only, no login).
+    Uses the Unraid API where it can and a read-only docker-socket-proxy for the rest. Runs inside
+    unraid-ops-socket-proxy's network: that container is on lcarsnet, publishes port 9393 and answers
+    to the name unraid-ops. Create the proxy first. Every call is audited; risky actions need approval
+    on your phone through Home Assistant. Dashboard on port 9393 (read-only, no login).
   </Overview>
   <Category>Tools: Productivity:</Category>
   <Icon>https://raw.githubusercontent.com/mover5/UnraidContainers/main/containers/unraid-ops/icon.png</Icon>
-  <WebUI>http://[IP]:[PORT:9393]/</WebUI>
-  <ExtraParams/>
+  <WebUI>http://192.168.1.30:9393/</WebUI>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
   <PostArgs/>
   <DonateText/>
   <DonateLink/>
   <DonateImg/>
 
-  <Config Name="Web UI / MCP Port" Target="9393" Default="9393" Mode="tcp" Description="Dashboard, /mcp/read, /mcp/operate, /api/ingest" Type="Port" Display="always" Required="true" Mask="false"/>
 
   <!-- Unraid API (Settings > Management Access > API) -->
   <Config Name="Unraid API URL" Target="UNRAID_API_URL" Default="http://192.168.1.30:8888/graphql" Mode="" Description="GraphQL endpoint on the Unraid web UI port. Leave blank to use only the socket proxy." Type="Variable" Display="always" Required="false" Mask="false"/>
@@ -53,6 +53,7 @@
   <Config Name="InfluxDB bucket" Target="INFLUX_BUCKET" Default="unraid" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
 
   <Config Name="Allowed Hosts" Target="ALLOWED_HOSTS" Default="" Mode="" Description="Extra hostnames the dashboard may be opened by (IPs, localhost and unraid-ops always work)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Proxy watchdog seconds" Target="PROXY_WATCHDOG_SECONDS" Default="120" Mode="" Description="Exit (and get restarted into the proxy's current network) after this long without reaching the socket proxy. 0 = off." Type="Variable" Display="advanced" Required="false" Mask="false">120</Config>
   <Config Name="Timezone" Target="TZ" Default="America/Chicago" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
 
   <!-- Volumes -->

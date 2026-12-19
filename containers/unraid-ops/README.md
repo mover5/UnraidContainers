@@ -14,6 +14,12 @@ Claude-Ops (agent) ──MCP /mcp/operate──┐        Claude-Code-Worker ─
                    Unraid 7.2+ built-in API      unraid-ops-socket-proxy (GET-only) → docker.sock
 ```
 
+**Network layout.** The proxy owns the network: it is on lcarsnet, publishes 9393 and has the alias `unraid-ops`.
+unraid-ops runs with `Network: container:unraid-ops-socket-proxy`, so the Docker API on 127.0.0.1:2375 is
+visible to unraid-ops and nothing else. Restarting or updating unraid-ops is safe. If the proxy restarts,
+unraid-ops loses its network; it notices within `PROXY_WATCHDOG_SECONDS` (120) and exits, and
+`--restart=unless-stopped` brings it back inside the proxy's new network.
+
 | Piece | Where |
 |---|---|
 | `unraid-ops` | this container (`ghcr.io/mover5/unraid-ops`), template `unraid-template.xml` |
@@ -42,12 +48,12 @@ Phases are switched on independently, so each can be deployed and tested on its 
 
 1. Push to `main` so the image builds. Copy the extra templates into Unraid:
    `bash <repos>/UnraidContainers/containers/unraid-ops/agent-profile/install.sh --templates`
-2. Docker tab → Add Container → **unraid-ops** (template from the repo). Set the API URL/read key. Leave the phase
-   switches at 0. Apply.
-3. Add Container → **unraid-ops-socket-proxy**. Network must be *Container: unraid-ops* (the template sets
-   `container:unraid-ops`; if Unraid shows something else, pick Network Type "Container" → unraid-ops).
-   Pin the image to a release tag if you prefer. Apply.
-4. Autostart order: unraid-ops, then the proxy. **Whenever unraid-ops is recreated (update/edit), restart the proxy.**
+2. Docker tab → Add Container → **unraid-ops-socket-proxy** first. Network lcarsnet, port 9393, Extra Parameters
+   `--network-alias=unraid-ops --restart=unless-stopped`. Pin the image to a release tag if you prefer. Apply.
+3. Add Container → **unraid-ops** (template from the repo). Network Type *Container* → *unraid-ops-socket-proxy*
+   (the template sets `container:unraid-ops-socket-proxy`), Extra Parameters `--restart=unless-stopped`, no
+   port mappings (they live on the proxy). Set the read key. Leave the phase switches at 0. Apply.
+4. Autostart order: the proxy, then unraid-ops.
 5. Tokens:
    ```bash
    docker exec unraid-ops python -m app.tokens add claude-worker read
@@ -64,7 +70,7 @@ Phases are switched on independently, so each can be deployed and tested on its 
 2. Home Assistant: create a user `unraid-ops` → long-lived token. (If subscribing to notification actions fails
    in the unraid-ops log, the user needs to be an admin.)
 3. unraid-ops template: `ENABLE_ACTIONS=1`, operate key, `HA_URL`, `HA_TOKEN`, `HA_NOTIFY_SERVICE`. Edit
-   `/mnt/user/appdata/unraid-ops/policy.yaml` → `protected:` (exact container names). Apply, then restart the proxy.
+   `/mnt/user/appdata/unraid-ops/policy.yaml` → `protected:` (exact container names). Apply.
 4. Approvals arrive on the phone. Fallback/testing without HA:
    `docker exec unraid-ops python -m app.approvals list|approve <id>|deny <id>`
 
@@ -91,7 +97,7 @@ Phases are switched on independently, so each can be deployed and tested on its 
 
 ## Phase 4: exec
 
-Add Container → **unraid-ops-socket-proxy-exec** (Container: unraid-ops). unraid-ops:
+Add Container → **unraid-ops-socket-proxy-exec** (Container: unraid-ops-socket-proxy). unraid-ops:
 `DOCKER_WRITE_PROXY_URL=http://127.0.0.1:2376`, `ENABLE_EXEC=1`, and list the containers exec may target
 in `policy.yaml` → `exec_allowed:` (empty = none). Every exec needs approval, and containers that could reach
 the host (privileged, host or shared namespaces, risky capabilities, devices, sockets, system paths) are

@@ -32,6 +32,13 @@ run.py → app/web.py            Starlette: dashboard, /mcp/read + /mcp/operate 
            └ probe.py · tokens.py · approvals.py   CLIs (python -m app.<name>)
 ```
 
+## Network layout
+
+The socket proxy owns the network namespace (lcarsnet, port 9393, alias `unraid-ops`); unraid-ops runs with
+`container:unraid-ops-socket-proxy`. The reverse (proxy inside unraid-ops) broke on every unraid-ops restart:
+Docker never re-attaches a `container:` dependent. `web.proxy_watchdog` covers the remaining case (proxy restarts):
+exit after `PROXY_WATCHDOG_SECONDS` without a ping, `--restart=unless-stopped` rejoins.
+
 ## Unraid API notes (verified on LCARS 7.4, 2026-12-18)
 
 - Schema source of truth: `unraid/api` → `api/generated-schema.graphql`. Introspection is disabled on the

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import signal
 import ipaddress
 import json
 import logging
@@ -120,6 +122,22 @@ class DashboardGuard:
 
 # -- app ------------------------------------------------------------------------------------------
 
+async def proxy_watchdog(proxy, limit: float, *, interval: float | None = None, on_lost=None) -> None:
+    """unraid-ops lives in the socket proxy's network namespace. If the proxy restarts, that namespace is gone
+    and 127.0.0.1:2375 never answers again: exit so --restart=unless-stopped rejoins the current one."""
+    interval = interval if interval is not None else min(15, max(1, limit / 8))
+    last_ok = time.monotonic()
+    while True:
+        await asyncio.sleep(interval)
+        if await proxy.ping():
+            last_ok = time.monotonic()
+        elif time.monotonic() - last_ok > limit:
+            log.error("socket proxy unreachable for %ss: it probably restarted, so this container's network is "
+                      "gone. Exiting so Docker restarts unraid-ops into the proxy's current network.", limit)
+            (on_lost or (lambda: os.kill(os.getpid(), signal.SIGTERM)))()
+            return
+
+
 def create_app(settings: Settings | None = None, state: AppState | None = None,
                start_background: bool = True) -> Starlette:
     settings = settings or Settings()
@@ -144,6 +162,8 @@ def create_app(settings: Settings | None = None, state: AppState | None = None,
             if start_background:
                 tasks.append(asyncio.create_task(watch_events(state.ops.proxy, state.db,
                                                               settings.event_retention_days)))
+                if settings.proxy_watchdog_seconds > 0:
+                    tasks.append(asyncio.create_task(proxy_watchdog(state.ops.proxy, settings.proxy_watchdog_seconds)))
                 if settings.enable_actions:
                     tasks.append(asyncio.create_task(state.actions.expiry_loop()))
                     if state.ha is not None:
@@ -185,7 +205,11 @@ def create_app(settings: Settings | None = None, state: AppState | None = None,
         try:
             info = await state.ops.get_container(name)
         except (OpsError, BackendError) as exc:
-            return page(request, "error.html", message=str(exc))
+            msg = str(exc)
+            if "proxy unreachable" in msg:
+                msg += (" — container details need the socket proxy. If unraid-ops-socket-proxy is running, "
+                        "unraid-ops restarts itself within ~2 minutes to rejoin its network.")
+            return page(request, "error.html", message=msg)
         info.pop("env", None)  # the dashboard has no login: no env, no logs
         audit = state.ops.list_audit(target=info["name"], limit=50, since="30d")
         return page(request, "container.html", c=info, audit=audit)

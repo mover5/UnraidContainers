@@ -62,6 +62,10 @@ class Settings:
     # Logs returned to an agent are capped at this many bytes.
     max_log_bytes: int = field(default_factory=lambda: int(os.environ.get("MAX_LOG_BYTES", str(200_000))))
     event_retention_days: int = field(default_factory=lambda: int(os.environ.get("EVENT_RETENTION_DAYS", "30")))
+    # unraid-ops shares the socket proxy's network namespace. If the proxy restarts, that namespace is gone and
+    # unraid-ops must restart to rejoin it: exit after this long without reaching the proxy (0 = never), and let
+    # --restart=unless-stopped bring it back.
+    proxy_watchdog_seconds: int = field(default_factory=lambda: int(os.environ.get("PROXY_WATCHDOG_SECONDS", "120")))
 
     @property
     def db_path(self) -> Path:

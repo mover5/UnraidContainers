@@ -49,7 +49,13 @@ chown "$AGENT_UID:$AGENT_GID" "$DEST/home"
 if [ "${1:-}" = "--templates" ]; then
   TPL=/boot/config/plugins/dockerMan/templates-user
   for f in "$SRC"/../unraid-extras/*.xml; do
-    cp -n "$f" "$TPL/" && echo "template: $(basename "$f")" || true
+    dst="$TPL/$(basename "$f")"
+    if [ -f "$dst" ] && ! cmp -s "$f" "$dst"; then
+      cp "$dst" "$dst.bak" && echo "template: $(basename "$f") updated (previous saved as .bak)"
+    elif [ ! -f "$dst" ]; then
+      echo "template: $(basename "$f")"
+    fi
+    cp "$f" "$dst"
   done
 fi
 echo "Claude-Ops profile installed in $PROFILE"

@@ -3,7 +3,7 @@
   <Name>unraid-ops-socket-proxy-exec</Name>
   <Repository>tecnativa/docker-socket-proxy:latest</Repository>
   <Registry>https://hub.docker.com/r/tecnativa/docker-socket-proxy</Registry>
-  <Network>container:unraid-ops</Network>
+  <Network>container:unraid-ops-socket-proxy</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
   <Overview>PHASE 4 ONLY. Write-capable Docker API (POST + EXEC) for approved exec_in_container calls. POST=1 also permits create/delete at this layer, so the unraid-ops policy engine is the only guard - leave this container stopped unless you use exec.</Overview>

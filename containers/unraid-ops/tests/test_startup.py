@@ -23,11 +23,11 @@ def test_startup_starts_listener_once_and_remote_control(tmp_path):
     script = (PROFILE / "startup.sh").read_text().replace("/opt/claude-ops", str(ops)) \
         .replace("HOME_DIR=/home/claude", f"HOME_DIR={home}").replace("pgrep -u claude", "pgrep")
     (tmp_path / "startup.sh").write_text(script)
-    (stub / "su").write_text('#!/bin/bash\nexec bash -c "$4"\n')          # su - claude -c CMD
+    (stub / "su").write_text('#!/bin/bash\nexec env -u TZ bash -c "$4"\n')  # su - claude -c CMD (clears TZ)
     (stub / "tmux").write_text(f'#!/bin/bash\necho "$@" >> {tmp_path}/tmux.log\n[[ "$*" != *has-session* ]]\n')
     for f in stub.iterdir():
         f.chmod(0o755)
-    env = {**os.environ, "PATH": f"{stub}:{os.environ['PATH']}", "HOME": str(home)}
+    env = {**os.environ, "PATH": f"{stub}:{os.environ['PATH']}", "HOME": str(home), "TZ": "Asia/Tokyo"}
 
     def pids():
         out = subprocess.run(["pgrep", "-f", f"^python3 {ops}/listener.py"], capture_output=True, text=True).stdout
@@ -40,6 +40,7 @@ def test_startup_starts_listener_once_and_remote_control(tmp_path):
             time.sleep(1)
         assert len(pids()) == 1
         assert urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=5).status == 200
+        assert "07:00 JST" in (home / "ops/logs/listener.log").read_text()
         assert "-L ops -f /dev/null new-session -d -s ops" in (tmp_path / "tmux.log").read_text()
     finally:
         for pid in pids():

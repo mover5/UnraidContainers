@@ -265,7 +265,8 @@ def main() -> None:
     listener = Listener(cfg)
     threading.Thread(target=listener.sweep_loop, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", cfg.port), make_handler(listener))
-    log.info("listening on :%s (sweep at %s, grace %ss)", cfg.port, cfg.sweep_time, cfg.down_grace)
+    log.info("listening on :%s (next sweep %s, grace %ss)", cfg.port,
+             listener.next_sweep(dt.datetime.now()).astimezone().strftime("%Y-%m-%d %H:%M %Z"), cfg.down_grace)
     server.serve_forever()
 
 

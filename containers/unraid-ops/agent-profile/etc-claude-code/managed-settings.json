@@ -13,6 +13,10 @@
     "deny": [
       "Read(//opt/claude-ops/ops.env)",
       "Read(//etc/claude-code/**)",
+      "Read(//home/claude/.claude/.credentials.json)",
+      "Read(//home/claude/.ssh/**)",
+      "Read(//home/claude/.ssh-host-keys/**)",
+      "Read(//proc/**)",
       "Edit(//home/claude/.startup-script.sh)",
       "Write(//home/claude/.startup-script.sh)",
       "Edit(//home/claude/.claude/**)",

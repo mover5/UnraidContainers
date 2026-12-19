@@ -106,3 +106,15 @@ def test_auth_header_only():
         assert post("/kuma", {"Authorization": "Bearer sekrit"}) == 200
     finally:
         srv.shutdown()
+
+
+def test_agent_file_rules_protect_secrets():
+    import json
+    settings = json.loads((PROFILE / "etc-claude-code" / "managed-settings.json").read_text())
+    perms = settings["permissions"]
+    for path in ("//opt/claude-ops/ops.env", "//etc/claude-code/**", "//home/claude/.claude/.credentials.json",
+                 "//proc/**"):
+        assert f"Read({path})" in perms["deny"]
+    # absolute paths need `//`; a single `/` is relative to the settings file and protects nothing
+    assert not [r for r in perms["allow"] + perms["deny"] if "(/" in r and "(//" not in r]
+    assert not {"Read", "Grep", "Glob"} & set(listener_mod.ALLOWED_TOOLS.split(","))

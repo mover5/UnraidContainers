@@ -28,7 +28,9 @@ from pathlib import Path
 PROFILE = Path(os.environ.get("CLAUDE_OPS_PROFILE", "/opt/claude-ops"))
 ALLOWED_TOOLS = ",".join([
     "mcp__unraid-ops", "mcp__uptime-kuma__getMonitor", "mcp__uptime-kuma__listHeartbeats",
-    "mcp__uptime-kuma__getMonitorSummary", "mcp__uptime-kuma__listMonitors", "Read", "Grep", "Glob",
+    "mcp__uptime-kuma__getMonitorSummary", "mcp__uptime-kuma__listMonitors",
+    # Scoped reads only (Read rules also govern Grep/Glob): the knowledge base and the agent's work dir.
+    "Read(//opt/claude-kb/**)", "Read(//home/claude/ops/**)",
 ])
 DISALLOWED_TOOLS = "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch"
 

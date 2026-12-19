@@ -3,7 +3,9 @@ import json
 import httpx
 import respx
 
-from app.backends.unraid_api import UnraidApi
+import pytest
+
+from app.backends.unraid_api import UnraidApi, UnraidApiTimeout
 
 URL = "http://unraid/graphql"
 CONTAINERS = {"data": {"docker": {"containers": [
@@ -38,6 +40,17 @@ async def test_list_logs_and_mutation():
     assert await api.logs("deluge", tail=5) == ["t1 m1", "plain"]
     assert await api.logs("deluge", tail=5, since=1797552000) == ["t1 m1", "plain"]
     await api.restart("Deluge")
+
+
+@respx.mock
+async def test_gateway_timeout_is_not_a_plain_failure():
+    def h(request):
+        if "mutation" in json.loads(request.content)["query"]:
+            return httpx.Response(504, text="<html>504 Gateway Time-out</html>")
+        return httpx.Response(200, json=CONTAINERS)
+    respx.post(URL).mock(side_effect=h)
+    with pytest.raises(UnraidApiTimeout, match="may still be running"):
+        await UnraidApi(URL, "read", "op").update("deluge")
 
 
 @respx.mock

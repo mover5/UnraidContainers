@@ -42,6 +42,10 @@ class UnraidApiError(BackendError):
     pass
 
 
+class UnraidApiTimeout(UnraidApiError):
+    """No answer in time (Unraid's nginx gives up after 60s). The server may still be doing the work."""
+
+
 def _line_text(item) -> str:
     if isinstance(item, str):
         return item
@@ -78,10 +82,14 @@ class UnraidApi:
                 headers={"x-api-key": key, "content-type": "application/json"},
                 timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
             )
+        except httpx.ReadTimeout as exc:
+            raise UnraidApiTimeout("Unraid API didn't answer in time; the action may still be running") from exc
         except httpx.HTTPError as exc:
             raise UnraidApiError(f"Unraid API unreachable at {self.url}: {exc}") from exc
         if resp.status_code in (401, 403):
             raise UnraidApiError(f"Unraid API rejected the key ({resp.status_code})")
+        if resp.status_code == 504:
+            raise UnraidApiTimeout("Unraid's web server stopped waiting (504); the action may still be running")
         try:
             body = resp.json()
         except ValueError as exc:

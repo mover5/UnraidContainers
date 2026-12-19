@@ -18,6 +18,7 @@ import unicodedata
 
 from .audit import Audit
 from .backends import BackendError, NotFound
+from .backends.unraid_api import UnraidApiTimeout
 from .config import Settings
 from .db import Database, iso
 from .ha import HomeAssistant
@@ -34,6 +35,9 @@ TIERS = {
     "exec_in_container": "risky",
 }
 AUTO_TOOLS = ("restart_container", "start_container")
+UPDATE_WAIT_SECONDS = 900   # after the API call times out: how long to watch for the recreated container
+UPDATE_START_SECONDS = 60   # ...and how long the new one may take to start
+UPDATE_POLL_SECONDS = 5
 CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 HIDDEN_CATEGORIES = {"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"}  # control, format (bidi/zero-width), separators
 # Compared after normalize_host_path (so /mnt/cache/..., /mnt/disk1/... are covered via /mnt/user/...).
@@ -159,8 +163,7 @@ class Actions:
             api = self.ops.api
             if not (self.settings.enable_updates and api is not None and api.can_operate):
                 raise OpsError("updates need ENABLE_UPDATES=1 and UNRAID_API_OPERATE_KEY")
-            await api.update(target)
-            return {"ok": True, "action": "update", "container": target}, "unraid_api"
+            return await self._update(api, target), "unraid_api"
         if tool == "exec_in_container":
             if not (self.settings.enable_exec and self.write_proxy is not None):
                 raise OpsError("exec needs ENABLE_EXEC=1 and DOCKER_WRITE_PROXY_URL")
@@ -168,6 +171,42 @@ class Actions:
             out["untrusted_content"] = True
             return out, "write_proxy"
         raise OpsError(f"unknown action {tool}")
+
+    async def _update(self, api, target: str) -> dict:
+        """Update through the Unraid API. A slow image pull outlives nginx's 60s limit, so after a timeout
+        watch for the recreated container instead of reporting a failure."""
+        before = await self.ops.proxy.inspect(target)
+        was_running = bool((before.get("State") or {}).get("Running"))
+        try:
+            await api.update(target)
+        except UnraidApiTimeout as exc:
+            if not before.get("Id"):
+                raise
+            log.info("update of %s: %s; watching for the new container", target, exc)
+            await self._await_recreated(target, before["Id"], was_running)
+        result = {"ok": True, "action": "update", "container": target}
+        if not was_running:
+            result["note"] = "it wasn't running before the update"
+        return result
+
+    async def _await_recreated(self, target: str, old_id: str, was_running: bool) -> None:
+        deadline = time.monotonic() + UPDATE_WAIT_SECONDS
+        recreated_at = None
+        while time.monotonic() < deadline:
+            await asyncio.sleep(UPDATE_POLL_SECONDS)
+            try:
+                raw = await self.ops.proxy.inspect(target)
+            except BackendError:  # briefly gone while Unraid swaps the container
+                continue
+            if raw.get("Id") == old_id:
+                continue
+            if not was_running or (raw.get("State") or {}).get("Running"):
+                return
+            recreated_at = recreated_at or time.monotonic()
+            if time.monotonic() - recreated_at > UPDATE_START_SECONDS:
+                raise OpsError(f"{target} was updated, but the new container isn't running")
+        raise OpsError(f"no new {target} container after {UPDATE_WAIT_SECONDS // 60} min; "
+                       "the update may have failed, check Unraid's Docker tab")
 
     # -- tier evaluation --------------------------------------------------------------------------
 
@@ -410,6 +449,8 @@ class Actions:
         if self.ha and self.ha.configured:
             icon = "✅" if status == "executed" else "❌"
             text = f"{icon} {tool.replace('_', ' ')} '{target}'" + (f": {error}" if error else "")
+            if result and result.get("note"):
+                text += f" ({result['note']})"
             try:
                 await self.ha.notify("Unraid Ops", text, {"tag": f"unraidops-result-{approval_id}",
                                                           "channel": REPORT_CHANNEL})

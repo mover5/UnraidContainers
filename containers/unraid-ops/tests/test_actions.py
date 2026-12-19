@@ -2,7 +2,8 @@ import time
 
 import pytest
 
-from app.backends import BackendError
+from app.backends import BackendError, NotFound
+from app.backends.unraid_api import UnraidApiTimeout
 
 from app.actions import Actions
 from app.audit import Audit
@@ -104,6 +105,59 @@ async def test_update_and_exec_after_approval(env):
     res = await a.decide(r["approval_id"], approve=True, by="cli")
     assert env["wp"].calls == [("exec", "gluetun", "wget -qO- ifconfig.io")]
     assert res["result"]["untrusted_content"] is True
+
+
+def slow_update(env, monkeypatch, states):
+    """api.update times out; inspect then walks through `states` (an Exception is raised), repeating the last."""
+    monkeypatch.setattr("app.actions.UPDATE_POLL_SECONDS", 0)
+    seen = {"n": 0, "updating": False}
+
+    async def update(name):
+        seen["updating"] = True
+        raise UnraidApiTimeout("504")
+
+    async def inspect(name):
+        state = states[0]
+        if seen["updating"]:
+            seen["n"] += 1
+            state = states[min(seen["n"], len(states) - 1)]
+        if isinstance(state, Exception):
+            raise state
+        cid, running = state
+        return {"Id": cid, "State": {"Running": running}, "Config": {}, "HostConfig": {}, "Mounts": []}
+
+    monkeypatch.setattr(env["api"], "update", update)
+    monkeypatch.setattr(env["actions"].ops.proxy, "inspect", inspect)
+
+
+async def run_update(env):
+    r = await env["actions"].request(AGENT, "update_container", "deluge", "image update available")
+    return await env["actions"].decide(r["approval_id"], approve=True, by="cli")
+
+
+async def test_slow_update_waits_for_the_new_container(env, monkeypatch):
+    old, new = "a" * 64, "b" * 64
+    slow_update(env, monkeypatch, [(old, True), (old, True), NotFound("deluge"), (new, False), (new, True)])
+    res = await run_update(env)
+    assert res["status"] == "executed" and "note" not in res["result"]
+    assert "✅" in env["ha"].sent[-1][1]
+
+
+async def test_slow_update_of_a_stopped_container(env, monkeypatch):
+    slow_update(env, monkeypatch, [("a" * 64, False), ("b" * 64, False)])
+    res = await run_update(env)
+    assert res["status"] == "executed" and "wasn't running" in env["ha"].sent[-1][1]
+
+
+@pytest.mark.parametrize("after, constant, error", [
+    (("a" * 64, True), "UPDATE_WAIT_SECONDS", "no new deluge container"),
+    (("b" * 64, False), "UPDATE_START_SECONDS", "isn't running"),
+])
+async def test_slow_update_reports_real_failures(env, monkeypatch, after, constant, error):
+    slow_update(env, monkeypatch, [("a" * 64, True), after])
+    monkeypatch.setattr(f"app.actions.{constant}", 0.05)
+    res = await run_update(env)
+    assert res["status"] == "failed" and error in res["error"]
 
 
 async def test_audit_is_append_only(env):

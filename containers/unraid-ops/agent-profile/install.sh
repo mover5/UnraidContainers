@@ -1,6 +1,6 @@
 #!/bin/bash
 # Install/refresh the Claude-Ops profile. Run on the UNRAID HOST as root, from a checkout of this repo:
-#   bash /mnt/user/appdata/claude-worker/repos/UnraidContainers/containers/unraid-ops/agent-profile/install.sh [--templates]
+#   bash /mnt/user/Repos/UnraidContainers/containers/unraid-ops/agent-profile/install.sh [--templates]
 # Re-run after pulling changes. Keeps an existing ops.env. --templates also copies the Unraid templates
 # (unraid-ops socket proxies, Claude-Ops) into the Docker tab's "Add Container" list.
 set -euo pipefail

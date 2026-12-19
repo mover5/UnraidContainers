@@ -89,7 +89,7 @@ Phases are switched on independently, so each can be deployed and tested on its 
 4. `docker exec -it -u claude -w /home/claude/ops Claude-Ops bash` (SSH on 2223 needs a key in
    `home/.ssh/authorized_keys` first) → `claude auth login` → `claude` (accept the folder trust prompt, check `/mcp`,
    exit) → `claude remote-control --name unraid-ops` (answer its prompt, then Ctrl+C) → restart the container.
-   From then on it starts by itself in tmux session `ops`.
+   From then on it starts by itself (look at it with `docker exec -it -u claude Claude-Ops tmux -L ops attach`).
 
 ## Phase 3: proactive
 

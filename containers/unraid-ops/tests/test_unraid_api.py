@@ -19,21 +19,43 @@ def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=CONTAINERS)
     if "logs(" in q:
         assert body["variables"]["id"] == "docker:abc"
+        assert "lines { timestamp message }" in q and "$since: DateTime" in q
+        assert body["variables"]["since"] in (None, "2026-12-18T00:00:00Z")
         return httpx.Response(200, json={"data": {"docker": {"logs": {"lines": [
             {"timestamp": "t1", "message": "m1"}, "plain"]}}}})
-    if "docker { stop" in q:  # namespaced form unsupported on this fake server
-        return httpx.Response(200, json={"errors": [{"message": 'Cannot query field "stop" on type "DockerMutations"'}]})
-    if "mutation" in q and "stop(id" in q:
+    if "mutation" in q and "docker { restart(id" in q:
         assert request.headers["x-api-key"] == "op"
-        return httpx.Response(200, json={"data": {"stop": {"id": "docker:abc", "state": "EXITED"}}})
+        return httpx.Response(200, json={"data": {"docker": {"restart": {"id": "docker:abc", "state": "RUNNING"}}}})
     return httpx.Response(200, json={"errors": [{"message": "unexpected"}]})
 
 
 @respx.mock
-async def test_list_logs_and_mutation_fallback():
+async def test_list_logs_and_mutation():
     respx.post(URL).mock(side_effect=handler)
     api = UnraidApi(URL, "read", "op")
     cs = await api.list_containers()
     assert cs[0]["name"] == "Deluge" and cs[0]["state"] == "running"
     assert await api.logs("deluge", tail=5) == ["t1 m1", "plain"]
-    await api.stop("Deluge")
+    assert await api.logs("deluge", tail=5, since=1797552000) == ["t1 m1", "plain"]
+    await api.restart("Deluge")
+
+
+@respx.mock
+async def test_probe_without_introspection():
+    from app.probe import probe
+
+    def h(request):
+        q = json.loads(request.content)["query"]
+        if "__schema" in q:
+            return httpx.Response(200, json={"errors": [{"message": "GraphQL introspection is not allowed"}]})
+        if "mutation" in q:
+            if "updateContainer" in q:
+                return httpx.Response(200, json={"errors": [{"message": "Forbidden resource"}]})
+            return httpx.Response(200, json={"errors": [{"message": "Container not found"}]})
+        return handler(request)
+    respx.post(URL).mock(side_effect=h)
+    report = await probe(URL, "read", "op")
+    by = {c["capability"]: c for c in report["checks"]}
+    assert by["schema introspection"]["ok"] is None
+    assert by["mutation docker.start"]["ok"] is True
+    assert by["mutation docker.updateContainer"]["ok"] is False

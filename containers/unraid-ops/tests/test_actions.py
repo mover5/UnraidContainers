@@ -282,3 +282,15 @@ async def test_recheck_at_execution(env):
     res = await a.decide(r["approval_id"], approve=True, by="cli")
     assert res["status"] == "failed" and "forbidden" in res["error"]
     assert env["api"].calls == []
+
+
+async def test_logs_prefer_proxy_then_api(env):
+    ops = env["actions"].ops
+    r = await ops.get_logs("deluge", tail=3)
+    assert r["backend"] == "proxy"
+
+    async def down(*a, **k):
+        raise BackendError("proxy down")
+    ops.proxy.logs = down
+    r = await ops.get_logs("deluge", tail=3)
+    assert r["backend"].startswith("unraid_api") and "deluge line" in r["logs"]

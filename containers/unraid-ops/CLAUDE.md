@@ -19,8 +19,9 @@ CONFIG_PATH=./tmp-config DOCKER_PROXY_URL=http://127.0.0.1:1 python run.py   # d
 ```
 run.py → app/web.py            Starlette: dashboard, /mcp/read + /mcp/operate (McpAuth), /api/ingest, /internal/*
            ├ mcp_tools.py      one MCPServer per scope; read tools in both, action tools only in operate + phase flags
-           ├ service.py        Ops: reads. proxy for list/inspect/stats/events, Unraid API for logs (proxy fallback,
-           │                   10-min backoff per capability), server health, updates
+           ├ service.py        Ops: reads. proxy for list/inspect/stats/events/logs; Unraid API for update flags,
+           │                   server health, names fallback (10-min backoff per capability). API logs are a
+           │                   fallback only: upstream's resolver keeps stdout and drops stderr.
            ├ actions.py        tiers (routine/risky/forbidden), budgets from audit counts, approvals, executor
            ├ ha.py             notify (REST) + mobile_app_notification_action listener (WebSocket)
            ├ backends/         proxy.py (Docker Engine API, log demux, exec) · unraid_api.py (GraphQL)
@@ -30,6 +31,13 @@ run.py → app/web.py            Starlette: dashboard, /mcp/read + /mcp/operate 
            ├ redact.py · templates_xml.py
            └ probe.py · tokens.py · approvals.py   CLIs (python -m app.<name>)
 ```
+
+## Unraid API notes (verified on LCARS 7.4, 2026-12-18)
+
+- Schema source of truth: `unraid/api` → `api/generated-schema.graphql`. Introspection is disabled on the
+  server, so the probe uses live calls (mutations against a nonexistent id).
+- Mutations live under `mutation { docker { start|stop|restart|updateContainer(id) } }`.
+- `docker.logs(id, since: DateTime, tail ≤ 2000) { lines { timestamp message } cursor }`, stdout only.
 
 ## Invariants (keep them)
 

@@ -1,11 +1,13 @@
 """Unraid API (GraphQL, built into Unraid 7.2+; Settings → Management Access → API).
 
-Field and mutation names follow the upstream docs; `python -m app.probe` checks them against the
-live server. Anything the API can't do raises BackendError, and the caller falls back to the proxy.
+Queries and mutations match upstream's api/generated-schema.graphql (checked 2026-12-18); introspection
+is usually disabled on real servers, so `python -m app.probe` checks them with live calls instead. Anything the API can't do raises BackendError, and the caller falls back to the proxy.
 """
 from __future__ import annotations
 
 import httpx
+
+from datetime import datetime, timezone
 
 from . import BackendError, NotFound
 
@@ -18,8 +20,8 @@ UPDATES_QUERY = """
 query { docker { containers(skipCache: false) { names isUpdateAvailable } } }
 """
 LOGS_QUERY = """
-query ($id: PrefixedID!, $tail: Int, $since: Int) {
-  docker { logs(id: $id, tail: $tail, since: $since) { lines } }
+query ($id: PrefixedID!, $tail: Int, $since: DateTime) {
+  docker { logs(id: $id, tail: $tail, since: $since) { lines { timestamp message } } }
 }
 """
 HEALTH_QUERIES = {
@@ -32,11 +34,8 @@ HEALTH_QUERIES = {
         list(filter: {type: UNREAD, offset: 0, limit: 20}) { title subject description importance timestamp } } }""",
     "info": """query { info { os { hostname release uptime } } }""",
 }
-# Mutations: upstream docs show both a `docker { ... }` namespace and top-level forms; try both.
-MUTATION_FORMS = (
-    "mutation ($id: PrefixedID!) {{ docker {{ {op}(id: $id) {{ id state }} }} }}",
-    "mutation ($id: PrefixedID!) {{ {op}(id: $id) {{ id state }} }}",
-)
+# Mutation { docker: DockerMutations! } -> start/stop/restart/updateContainer(id: PrefixedID!): DockerContainer!
+MUTATION = "mutation ($id: PrefixedID!) {{ docker {{ {op}(id: $id) {{ id state }} }} }}"
 
 
 class UnraidApiError(BackendError):
@@ -131,7 +130,9 @@ class UnraidApi:
 
     async def logs(self, name: str, *, tail: int, since: int | None = None) -> list[str]:
         cid = await self.container_id(name)
-        data = await self.gql(LOGS_QUERY, {"id": cid, "tail": tail, "since": since})
+        since_iso = (datetime.fromtimestamp(since, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+                     if since is not None else None)
+        data = await self.gql(LOGS_QUERY, {"id": cid, "tail": tail, "since": since_iso})
         lines = data["docker"]["logs"]["lines"]
         if isinstance(lines, str):
             return lines.splitlines()
@@ -150,16 +151,7 @@ class UnraidApi:
 
     async def _mutate(self, op: str, name: str, *, timeout: float = 120) -> dict:
         cid = await self.container_id(name)
-        errors = []
-        for form in MUTATION_FORMS:
-            try:
-                return await self.gql(form.format(op=op), {"id": cid}, operate=True, timeout=timeout)
-            except UnraidApiError as exc:
-                if "Cannot query field" in str(exc) or "Unknown" in str(exc):
-                    errors.append(str(exc))
-                    continue
-                raise
-        raise UnraidApiError(f"mutation '{op}' not available: {' | '.join(errors)}")
+        return await self.gql(MUTATION.format(op=op), {"id": cid}, operate=True, timeout=timeout)
 
     async def start(self, name: str) -> None:
         await self._mutate("start", name)
@@ -168,8 +160,7 @@ class UnraidApi:
         await self._mutate("stop", name)
 
     async def restart(self, name: str) -> None:
-        await self._mutate("stop", name)
-        await self._mutate("start", name)
+        await self._mutate("restart", name)
 
     async def update(self, name: str) -> dict:
         return await self._mutate("updateContainer", name, timeout=900)

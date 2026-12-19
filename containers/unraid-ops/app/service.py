@@ -210,15 +210,21 @@ class Ops:
             raise OpsError(f"logs for {name!r} are denied by policy (logs_denied)")
         tail = max(1, min(int(tail), 5000))
         since_ts = parse_since(since)
-        lines, backend = None, "proxy"
-        if self._api_ok("logs"):
-            try:
-                lines = await self.api.logs(name, tail=tail, since=since_ts)
-                backend = "unraid_api"
-            except BackendError as exc:
-                self._api_failed("logs", exc)
-        if lines is None:
+        # Proxy first: the Unraid API's logs resolver keeps only stdout (it shells out to `docker logs` and
+        # drops stderr), and most apps log errors to stderr. The API is the fallback when the proxy is down.
+        backend = "proxy"
+        try:
             lines = await self.proxy.logs(name, tail=tail, since=since_ts)
+        except NotFound:
+            raise
+        except BackendError as proxy_exc:
+            if not self.api:
+                raise
+            try:
+                lines = await self.api.logs(name, tail=min(tail, 2000), since=since_ts)
+                backend = "unraid_api (stdout only: proxy unavailable)"
+            except BackendError:
+                raise proxy_exc
         matched = len(lines)
         if grep:
             try:

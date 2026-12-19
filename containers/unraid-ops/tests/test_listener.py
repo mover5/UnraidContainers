@@ -112,7 +112,8 @@ def test_agent_file_rules_protect_secrets():
     import json
     settings = json.loads((PROFILE / "etc-claude-code" / "managed-settings.json").read_text())
     perms = settings["permissions"]
-    for path in ("//opt/claude-ops/ops.env", "//etc/claude-code/**", "//home/claude/.claude/.credentials.json",
+    # the profile is mounted twice: managed-mcp.json (operate token) is also under /opt/claude-ops
+    for path in ("//opt/claude-ops/ops.env*", "//opt/claude-ops/etc-claude-code/**", "//etc/claude-code/**", "//home/claude/.claude/.credentials.json",
                  "//proc/**"):
         assert f"Read({path})" in perms["deny"]
     # absolute paths need `//`; a single `/` is relative to the settings file and protects nothing

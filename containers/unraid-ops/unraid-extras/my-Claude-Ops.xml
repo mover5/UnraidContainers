@@ -14,7 +14,7 @@
   <Config Name="SSH" Target="2222" Default="2223" Mode="tcp" Description="ssh -p 2223 claude@192.168.1.30" Type="Port" Display="always" Required="true" Mask="false">2223</Config>
   <Config Name="PUID" Target="PUID" Default="1000" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="false">1000</Config>
   <Config Name="PGID" Target="PGID" Default="1000" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="false">1000</Config>
-  <Config Name="Timezone" Target="TZ" Default="America/Chicago" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="false">America/Chicago</Config>
+  <Config Name="Timezone" Target="TZ" Default="America/Los_Angeles" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="false">America/Los_Angeles</Config>
   <Config Name="Disable sudo" Target="DISABLE_SUDO" Default="1" Mode="" Description="Keep 1: the agent must not be able to edit its own guardrails" Type="Variable" Display="always" Required="true" Mask="false">1</Config>
   <Config Name="Home" Target="/home/claude" Default="/mnt/user/appdata/claude-ops/home" Mode="rw" Description="Claude login, memory, logs" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/claude-ops/home</Config>
   <Config Name="Profile (read-only)" Target="/opt/claude-ops" Default="/mnt/user/appdata/claude-ops/profile" Mode="ro" Description="Listener, hooks, prompts, CLAUDE.md, ops.env (installed by agent-profile/install.sh)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/claude-ops/profile</Config>

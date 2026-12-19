@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
+import threading
 import ipaddress
 import json
 import logging
@@ -122,6 +123,14 @@ class DashboardGuard:
 
 # -- app ------------------------------------------------------------------------------------------
 
+def _terminate(hard_after: float = 20) -> None:
+    """Graceful stop, then a hard exit: with the network gone, open MCP streams never close by themselves."""
+    timer = threading.Timer(hard_after, lambda: os._exit(3))
+    timer.daemon = True
+    timer.start()
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 async def proxy_watchdog(proxy, limit: float, *, interval: float | None = None, on_lost=None) -> None:
     """unraid-ops lives in the socket proxy's network namespace. If the proxy restarts, that namespace is gone
     and 127.0.0.1:2375 never answers again: exit so --restart=unless-stopped rejoins the current one."""
@@ -134,7 +143,7 @@ async def proxy_watchdog(proxy, limit: float, *, interval: float | None = None, 
         elif time.monotonic() - last_ok > limit:
             log.error("socket proxy unreachable for %ss: it probably restarted, so this container's network is "
                       "gone. Exiting so Docker restarts unraid-ops into the proxy's current network.", limit)
-            (on_lost or (lambda: os.kill(os.getpid(), signal.SIGTERM)))()
+            (on_lost or _terminate)()
             return
 
 

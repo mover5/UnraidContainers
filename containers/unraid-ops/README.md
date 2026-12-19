@@ -18,7 +18,9 @@ Claude-Ops (agent) ──MCP /mcp/operate──┐        Claude-Code-Worker ─
 unraid-ops runs with `Network: container:unraid-ops-socket-proxy`, so the Docker API on 127.0.0.1:2375 is
 visible to unraid-ops and nothing else. Restarting or updating unraid-ops is safe. If the proxy restarts,
 unraid-ops loses its network; it notices within `PROXY_WATCHDOG_SECONDS` (120) and exits, and
-`--restart=unless-stopped` brings it back inside the proxy's new network.
+`--restart=unless-stopped` brings it back inside the proxy's new network. If the proxy is *recreated* (updated or
+edited), its container ID changes and a restart isn't enough: unraid-ops has to be recreated too (edit it → Apply,
+unless Unraid already rebuilt it).
 
 | Piece | Where |
 |---|---|
@@ -63,12 +65,14 @@ Phases are switched on independently, so each can be deployed and tested on its 
    claude mcp add --transport http --scope user unraid-ops http://192.168.1.30:9393/mcp/read \
      --header "Authorization: Bearer <token>"
    ```
+   From the Unraid terminal, prefix it with `docker exec -u claude Claude-Code-Worker` (the default user is root,
+   whose config the sessions never read).
 
 ## Phase 2: actions with approval
 
 1. Unraid API key **`unraid-ops-operate`**: `DOCKER:READ_ANY` + `DOCKER:UPDATE_ANY`. **No `DELETE_ANY`.**
-2. Home Assistant: create a user `unraid-ops` → long-lived token. (If subscribing to notification actions fails
-   in the unraid-ops log, the user needs to be an admin.)
+2. Home Assistant: create an **administrator** user `unraid-ops` → long-lived token. (HA only lets admins subscribe
+   to `mobile_app_notification_action`, which carries the Approve/Deny presses.)
 3. unraid-ops template: `ENABLE_ACTIONS=1`, operate key, `HA_URL`, `HA_TOKEN`, `HA_NOTIFY_SERVICE`. Edit
    `/mnt/user/appdata/unraid-ops/policy.yaml` → `protected:` (exact container names). Apply.
 4. Approvals arrive on the phone. Fallback/testing without HA:
@@ -82,8 +86,9 @@ Phases are switched on independently, so each can be deployed and tested on its 
    `/mnt/user/appdata/claude-ops/profile/ops.env`. Fill it in (tokens, Kuma JWT) and **run install.sh again**: it
    renders `managed-mcp.json` from it.
 3. Add Container → **Claude-Ops** (template). Keep `DISABLE_SUDO=1`. Apply.
-4. `ssh -p 2223 claude@192.168.1.30` → `claude auth login` → then, once, in tmux:
-   `cd ~/ops && claude remote-control --name unraid-ops` (answer the Remote Control prompt) → restart the container.
+4. `docker exec -it -u claude -w /home/claude/ops Claude-Ops bash` (SSH on 2223 needs a key in
+   `home/.ssh/authorized_keys` first) → `claude auth login` → `claude` (accept the folder trust prompt, check `/mcp`,
+   exit) → `claude remote-control --name unraid-ops` (answer its prompt, then Ctrl+C) → restart the container.
    From then on it starts by itself in tmux session `ops`.
 
 ## Phase 3: proactive

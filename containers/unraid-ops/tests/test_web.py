@@ -124,6 +124,10 @@ async def test_dashboard_pages_ingest_and_host_guard(server):
         r = await hc.post(server["url"] + "/api/ingest", headers={"Authorization": f"Bearer {server['tokens']['read']}"},
                           json={})
         assert r.status_code == 401
+        await hc.post(server["url"] + "/api/ingest", headers={"Authorization": f"Bearer {server['tokens']['ingest']}"},
+                      json={"event": "kuma_test", "session_id": None, "summary": "Webhook <b>Testing</b>"})
+        r = await hc.get(server["url"] + "/agent")
+        assert "kuma_test" in r.text and "Webhook &lt;b&gt;Testing" in r.text
         r = await hc.get(server["url"] + "/agent/s1")
         assert "get_logs" in r.text
 

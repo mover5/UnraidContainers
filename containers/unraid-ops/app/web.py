@@ -257,7 +257,10 @@ def create_app(settings: Settings | None = None, state: AppState | None = None,
             "MAX(CASE WHEN event = 'run_started' THEN summary END) AS trigger_, "
             "MAX(CASE WHEN event = 'run_finished' THEN summary END) AS outcome "
             "FROM agent_events WHERE session_id IS NOT NULL GROUP BY session_id ORDER BY started DESC LIMIT 200")
-        return page(request, "agent_runs.html", rows=rows)
+        # Webhook tests and skipped outages never start a session, so they need their own list.
+        listener = state.db.query(
+            "SELECT ts, event, summary FROM agent_events WHERE session_id IS NULL ORDER BY ts DESC LIMIT 50")
+        return page(request, "agent_runs.html", rows=rows, listener=listener)
 
     async def agent_run(request: Request):
         sid = request.path_params["sid"]

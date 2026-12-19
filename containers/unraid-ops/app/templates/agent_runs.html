@@ -12,4 +12,10 @@
   </tr>
   {% endfor %}
 </table>
+<h3>Listener events</h3>
+<p class="note">Webhook tests and outages that didn't start a run (recovered or recently handled).</p>
+<table>
+  <tr><th>Time</th><th>Event</th><th>Summary</th></tr>
+  {% for r in listener %}<tr><td>{{ iso(r.ts) }}</td><td>{{ r.event }}</td><td class="small">{{ (r.summary or '')[:200] }}</td></tr>{% endfor %}
+</table>
 {% endblock %}
